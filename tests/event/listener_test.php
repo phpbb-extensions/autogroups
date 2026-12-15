@@ -287,6 +287,13 @@ class listener_test extends \phpbb_test_case
 				['session_user_id' => '$user_id', 'session_page' => ''],
 			],
 			[
+				'phpbb.autogroups.type.lastvisit',
+				'last_visit_check',
+				'core.session_create_after',
+				'session_data',
+				['session_user_id' => '$user_id'],
+			],
+			[
 				'phpbb.autogroups.type.membership',
 				'membership_check',
 				'core.session_create_after',
@@ -299,6 +306,13 @@ class listener_test extends \phpbb_test_case
 				'core.session_create_after',
 				'session_data',
 				['session_user_id' => '$user_id', 'session_page' => ''],
+			],
+			[
+				'phpbb.autogroups.type.membership',
+				'membership_check',
+				'core.session_create_after',
+				'session_data',
+				['session_user_id' => '$user_id'],
 			],
 			[
 				'phpbb.autogroups.type.membership',

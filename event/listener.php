@@ -163,7 +163,7 @@ class listener implements EventSubscriberInterface
 	public function last_visit_check($event)
 	{
 		// only check session at login (this will prevent repeated excessive attempts at this check)
-		if (strpos($event['session_data']['session_page'], 'login') === false)
+		if (!isset($event['session_data']['session_page']) || strpos($event['session_data']['session_page'], 'login') === false)
 		{
 			return;
 		}
@@ -185,7 +185,9 @@ class listener implements EventSubscriberInterface
 		if ($event->offsetExists('session_data')) // core.session_create_after
 		{
 			// only check session at login (this will prevent repeated excessive attempts at this check)
-			$users = strpos($event['session_data']['session_page'], 'login') !== false ? $event['session_data']['session_user_id'] : null;
+			$users = isset($event['session_data']['session_page']) && strpos($event['session_data']['session_page'], 'login') !== false
+				? $event['session_data']['session_user_id']
+				: null;
 		}
 		else if ($event->offsetExists('user_id_ary')) // core.user_add_after
 		{
