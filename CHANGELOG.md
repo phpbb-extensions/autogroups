@@ -2,6 +2,20 @@
 
 ## Version 2.x (for phpBB 3.2.x, 3.3.x and 4.0.x)
 
+### 2.0.8 - 2026-12-25
+
+- Raised the minimum supported phpBB version to 3.2.8.
+- Fixed undefined array key warnings and missed membership and last-visit checks at login when phpBB supplied incomplete session data.
+- Fixed stale cached rules continuing to add or remove users after the rules were deleted.
+- Fixed missing notifications when users were added to or removed from the same group again.
+- Fixed post-count rules to use updated counts after posts or topics are soft-deleted, restored, or approved.
+- Bulk approvals now check each affected author once using final post counts, preventing temporary membership changes and unnecessary notifications.
+- Saving or resyncing an Auto Groups rule now applies only the selected rule.
+- Only founders can manage Auto Groups rules and default-group exemptions for founder-managed groups.
+- Prevented creating or applying rules that target phpBB’s predefined groups.
+- Added CSRF protection when creating or editing Auto Groups rules in the ACP.
+- Updated bundled translations and added a pre-reform European Portuguese language pack (`pt_preao`).
+
 ### 2.0.7 - 2026-03-20
 
 - Allow installations on phpBB4-alpha+ boards via Extension Catalog.
