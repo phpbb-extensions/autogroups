@@ -20,15 +20,20 @@ class listener implements EventSubscriberInterface
 	/** @var \phpbb\autogroups\conditions\manager */
 	protected $manager;
 
+	/** @var \phpbb\user */
+	protected $user;
+
 	/**
 	 * Constructor
 	 *
 	 * @param \phpbb\autogroups\conditions\manager $manager Auto groups condition manager object
+	 * @param \phpbb\user $user Current user
 	 * @access public
 	 */
-	public function __construct(\phpbb\autogroups\conditions\manager $manager)
+	public function __construct(\phpbb\autogroups\conditions\manager $manager, \phpbb\user $user)
 	{
 		$this->manager = $manager;
+		$this->user = $user;
 	}
 
 	/**
@@ -162,14 +167,14 @@ class listener implements EventSubscriberInterface
 	 */
 	public function last_visit_check($event)
 	{
-		// only check session at login (this will prevent repeated excessive attempts at this check)
-		if (strpos($event['session_data']['session_page'], 'login') === false)
+		$user_id = $this->get_login_user_id($event['session_data']);
+		if (null === $user_id)
 		{
 			return;
 		}
 
 		$this->manager->check_condition('phpbb.autogroups.type.lastvisit', array(
-			'users'		=> $event['session_data']['session_user_id'],
+			'users'		=> $user_id,
 		));
 	}
 
@@ -184,8 +189,7 @@ class listener implements EventSubscriberInterface
 	{
 		if ($event->offsetExists('session_data')) // core.session_create_after
 		{
-			// only check session at login (this will prevent repeated excessive attempts at this check)
-			$users = strpos($event['session_data']['session_page'], 'login') !== false ? $event['session_data']['session_user_id'] : null;
+			$users = $this->get_login_user_id($event['session_data']);
 		}
 		else if ($event->offsetExists('user_id_ary')) // core.user_add_after
 		{
@@ -204,5 +208,24 @@ class listener implements EventSubscriberInterface
 		$this->manager->check_condition('phpbb.autogroups.type.membership', array(
 			'users'		=> $users,
 		));
+	}
+
+	/**
+	 * Get the session user ID for a login request.
+	 *
+	 * @param array $session_data Session data from core.session_create_after
+	 * @return int|null
+	 */
+	private function get_login_user_id(array $session_data)
+	{
+		// phpBB can send updated user fields in place of the session data.
+		$session_data += $this->user->data;
+
+		if (isset($session_data['session_user_id'], $session_data['session_page']) && strpos($session_data['session_page'], 'login') !== false)
+		{
+			return $session_data['session_user_id'];
+		}
+
+		return null;
 	}
 }
