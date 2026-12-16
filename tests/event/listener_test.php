@@ -22,13 +22,15 @@ class listener_test extends \phpbb_test_case
 	/**
 	* Create our event listener
 	*/
-	protected function set_listener()
+	protected function set_listener(array $user_data = array())
 	{
 		$this->manager = $this->getMockBuilder('\phpbb\autogroups\conditions\manager')
 			->disableOriginalConstructor()
 			->getMock();
 
-		$this->listener = new \phpbb\autogroups\event\listener($this->manager);
+		$user = $this->createMock(\phpbb\user::class);
+		$user->data = $user_data;
+		$this->listener = new \phpbb\autogroups\event\listener($this->manager, $user);
 	}
 
 	/**
@@ -213,6 +215,24 @@ class listener_test extends \phpbb_test_case
 				array('session_user_id' => '$user_id', 'session_page' => 'index.php?mode=login'),
 				array('users' => '$user_id'),
 			),
+			'last visit after form salt update' => array(
+				'phpbb.autogroups.type.lastvisit',
+				'last_visit_check',
+				'core.session_create_after',
+				'session_data',
+				array('user_form_salt' => 'updated-salt', 'user_last_active' => 100),
+				array('users' => 42),
+				array('session_user_id' => 42, 'session_page' => 'ucp.php?mode=login'),
+			),
+			'membership after form salt update' => array(
+				'phpbb.autogroups.type.membership',
+				'membership_check',
+				'core.session_create_after',
+				'session_data',
+				array('user_form_salt' => 'updated-salt', 'user_last_active' => 100),
+				array('users' => 42),
+				array('session_user_id' => 42, 'session_page' => 'ucp.php?mode=login'),
+			),
 			array(
 				'phpbb.autogroups.type.membership',
 				'membership_check',
@@ -237,9 +257,9 @@ class listener_test extends \phpbb_test_case
 	 *
 	 * @dataProvider autogroup_listeners_data
 	 */
-	public function test_autogroup_listeners($type_class, $event_method, $event_listener, $event_var, $event_data, $options)
+	public function test_autogroup_listeners($type_class, $event_method, $event_listener, $event_var, $event_data, $options, array $user_data = array())
 	{
-		$this->set_listener();
+		$this->set_listener($user_data);
 
 		// Mock the event var with test event data
 		$$event_var = $event_data;
