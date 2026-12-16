@@ -6,7 +6,7 @@
 * @copyright (c) 2014 phpBB Limited <https://www.phpbb.com>
 * @license GNU General Public License, version 2 (GPL-2.0)
 *
-* @Polska wersja językowa Auto Groups 2.0.0 - 04.08.2018, Mateusz Dutko (vader) www.rnavspotters.pl
+* @Polska wersja językowa Auto Groups 2.0.7 - 11.10.2026, Mateusz Dutko (vader) www.rnavspotters.pl
 */
 
 /**
@@ -58,10 +58,10 @@ $lang = array_merge($lang, array(
 	'ACP_AUTOGROUPS_NOTIFY'					=> 'Powiadom użytkownika',
 	'ACP_AUTOGROUPS_NOTIFY_EXPLAIN'			=> 'Ustaw Tak, aby powiadomić użytkownika, gdy zostanie automatycznie dodany lub usunięty z grupy.',
 
-	'ACP_AUTOGROUPS_EXCLUDED_GROUPS'		=> 'Wykluczone grupy',
+	'ACP_AUTOGROUPS_EXCLUDED_GROUPS'		=> 'Grupy wykluczone',
 	'ACP_AUTOGROUPS_EXCLUDE_GROUP'			=> 'Wyklucz członków tych grup',
-	'ACP_AUTOGROUPS_EXCLUDE_GROUP_EXPLAIN'	=> 'Członkowie należący do <em>dowolnej grupy</em> wybranej na tej liście zostaną pominięci. Pozostaw to pole puste, jeśli chcesz zastosować automatyczną grupę do <em>wszystkich członków</em> forum. Wybierz kilka grup, przytrzymując klawisz <samp>CTRL</samp> (lub <samp>&#8984;CMD</samp> na Macu) i zaznaczając grupy.',
-	'ACP_AUTOGROUPS_INVALID_EXCLUDE_GROUPS'	=> 'Wystąpił błąd. Grupa dla tego warunku nie może być jednocześnie wybrana w polu wykluczonych grup.',
+	'ACP_AUTOGROUPS_EXCLUDE_GROUP_EXPLAIN'	=> 'Członkowie należący do <em>dowolnej grupy</em> wybranej z tej listy zostaną pominięci. Pozostaw to pole puste, jeśli chcesz, aby ta automatyczna grupa została zastosowana do <em>wszystkich członków</em> Twojego forum. Aby zaznaczyć wiele grup, przytrzymaj klawisz <samp>CTRL</samp> (lub <samp>&#8984;CMD</samp> na komputerach Mac) i zaznacz grupy.',
+	'ACP_AUTOGROUPS_INVALID_EXCLUDE_GROUPS'	=> 'Wystąpił błąd. Grupa spełniająca ten warunek nie może być jednocześnie zaznaczona w polu grup wykluczonych.',
 	'ACP_AUTOGROUPS_EXEMPT_GROUP'			=> 'Domyślna grupa',
 	'ACP_AUTOGROUPS_EXEMPT_GROUP_EXPLAIN'	=> 'Domyślna grupa użytkownika nie zostanie zmieniona, jeśli zostanie wybrana na liście predefiniowanych grup. Zaznacz kilka grup przy pomocy wciśniętego przycisku <samp>CTRL</samp> (lub <samp>&#8984;CMD</samp> w systemie iOS) na klawiaturze.',
 
@@ -77,7 +77,7 @@ $lang = array_merge($lang, array(
 	// Conditions
 	'AUTOGROUPS_TYPE_BIRTHDAYS'		=> 'Wiek',
 	'AUTOGROUPS_TYPE_LASTVISIT'		=> 'Dni od ostatniej wizyty',
-	'AUTOGROUPS_TYPE_MEMBERSHIP'	=> 'Długość członkostwa (dni)',
+	'AUTOGROUPS_TYPE_MEMBERSHIP'	=> 'Czas trwania członkostwa (dni)',
 	'AUTOGROUPS_TYPE_POSTS'			=> 'Liczba postów',
 	'AUTOGROUPS_TYPE_WARNINGS'		=> 'Ostrzeżenia',
 ));
