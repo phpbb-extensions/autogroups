@@ -2,6 +2,12 @@
 
 ## Version 2.x (for phpBB 3.2.x, 3.3.x and 4.0.x)
 
+### 2.0.8 - 2026-12-16
+
+- Fixed undefined array key warnings when phpBB’s session event omitted the session page or user ID.
+- Fixed membership and last-visit rules being skipped on first login when phpBB sent incomplete session data.
+- Updated all bundled translations.
+
 ### 2.0.7 - 2026-03-20
 
 - Allow installations on phpBB4-alpha+ boards via Extension Catalog.
