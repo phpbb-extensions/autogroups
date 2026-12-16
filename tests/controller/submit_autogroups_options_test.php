@@ -18,9 +18,13 @@ class submit_autogroups_options_test extends admin_controller_base
 		parent::tearDown();
 	}
 
-	public function test_submit_autogroups_options_requests_confirmation()
+	public function test_submit_autogroups_options_preserves_groups_on_cancel()
 	{
+		global $request;
+
 		$_POST['cancel'] = true;
+		$request = $this->request;
+		$this->request->method('is_set_post')->with('cancel')->willReturn(true);
 		$this->request->expects(self::once())
 			->method('variable')
 			->with('group_ids', array(0))
@@ -33,23 +37,28 @@ class submit_autogroups_options_test extends admin_controller_base
 
 	public function test_submit_autogroups_options_updates_selected_groups()
 	{
-		global $db, $language, $phpbb_root_path, $phpEx, $request, $user;
+		global $config, $db, $language, $phpbb_root_path, $phpEx, $request, $user;
 
-		$db = $this->db;
+		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
+		$db = $this->createMock(\phpbb\db\driver\driver_interface::class);
+		$db->expects(self::once())->method('sql_query');
+		$db->method('sql_affectedrows')->willReturn(1);
 		$request = $this->request;
 		$language = new \phpbb\language\language(new \phpbb\language\language_file_loader($phpbb_root_path, $phpEx));
 		$user->session_id = 'session-id';
 		$user->data['user_last_confirm_key'] = 'confirm-key';
 
-		$yes = $language->lang('YES');
-		$this->request->method('variable')->willReturnCallback(function ($name, $default) use ($yes) {
-			$values = array(
-				'group_ids' => array(1),
-				'confirm' => $yes,
-				'confirm_uid' => 2,
-				'sess' => 'session-id',
-				'confirm_key' => 'confirm-key',
-			);
+		$confirm_time = time();
+		$values = array(
+			'group_ids' => array(1),
+			'confirm' => $language->lang('YES'),
+			'confirm_uid' => 2,
+			'sess' => 'session-id',
+			'confirm_key' => 'confirm-key',
+			'confirm_time' => $confirm_time,
+			'confirm_token' => hash_hmac('sha256', '2|session-id||' . $confirm_time, 'confirm-key'),
+		);
+		$this->request->method('variable')->willReturnCallback(function ($name, $default) use ($values) {
 			return array_key_exists($name, $values) ? $values[$name] : $default;
 		});
 

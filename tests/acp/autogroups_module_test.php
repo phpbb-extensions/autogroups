@@ -25,7 +25,7 @@ class autogroups_module_test extends \phpbb_test_case
 	{
 		parent::setUp();
 
-		global $db, $language, $phpbb_container, $phpbb_dispatcher, $request, $user;
+		global $config, $db, $language, $phpbb_container, $phpbb_dispatcher, $request, $user;
 
 		$this->controller = $this->createMock(\phpbb\autogroups\controller\admin_interface::class);
 		$this->language = $this->createMock(\phpbb\language\language::class);
@@ -43,11 +43,13 @@ class autogroups_module_test extends \phpbb_test_case
 
 		$language = $this->language;
 		$request = $this->request;
+		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
 		$db = $this->createMock(\phpbb\db\driver\driver_interface::class);
 		$phpbb_dispatcher = new \phpbb_mock_event_dispatcher();
 		$user = new \stdClass();
 		$user->data = array(
 			'user_id' => 2,
+			'user_form_salt' => 'form-salt',
 			'user_last_confirm_key' => 'confirm-key',
 		);
 		$user->session_id = 'session-id';
@@ -102,11 +104,14 @@ class autogroups_module_test extends \phpbb_test_case
 		$this->run_module();
 	}
 
-	public function test_main_requests_delete_confirmation()
+	public function test_main_does_not_delete_cancelled_rule()
 	{
 		$_POST['cancel'] = true;
 		$this->set_request_action('delete', 7);
-		$this->request->method('is_set_post')->with('generalsubmit')->willReturn(false);
+		$this->request->method('is_set_post')->willReturnMap(array(
+			array('generalsubmit', false),
+			array('cancel', true),
+		));
 		$this->controller->expects(self::never())->method('delete_autogroup_rule');
 		$this->controller->expects(self::once())->method('display_autogroups');
 		$this->language->method('lang')->willReturnArgument(0);
@@ -119,11 +124,11 @@ class autogroups_module_test extends \phpbb_test_case
 		global $db;
 
 		$this->set_request_action('delete', 7, true);
-		$this->request->method('is_set_post')->with('generalsubmit')->willReturn(false);
 		$this->language->method('lang')->willReturnCallback(function ($key) {
 			return $key;
 		});
 		$db->expects(self::once())->method('sql_query');
+		$db->method('sql_affectedrows')->willReturn(1);
 		$this->controller->expects(self::once())->method('delete_autogroup_rule')->with(7);
 		$this->controller->expects(self::once())->method('display_autogroups');
 
@@ -132,15 +137,18 @@ class autogroups_module_test extends \phpbb_test_case
 
 	private function set_request_action($action, $autogroups_id = 0, $confirm = false)
 	{
-		$this->request->method('variable')->willReturnCallback(function ($name, $default) use ($action, $autogroups_id, $confirm) {
-			$values = array(
-				'action' => $action,
-				'autogroups_id' => $autogroups_id,
-				'confirm' => $confirm ? 'YES' : '',
-				'confirm_uid' => 2,
-				'sess' => 'session-id',
-				'confirm_key' => 'confirm-key',
-			);
+		$confirm_time = time();
+		$values = array(
+			'action' => $action,
+			'autogroups_id' => $autogroups_id,
+			'confirm' => $confirm ? 'YES' : '',
+			'confirm_uid' => 2,
+			'sess' => 'session-id',
+			'confirm_key' => 'confirm-key',
+			'confirm_time' => $confirm_time,
+			'confirm_token' => hash_hmac('sha256', '2|session-id|form-salt|' . $confirm_time, 'confirm-key'),
+		);
+		$this->request->method('variable')->willReturnCallback(function ($name, $default) use ($values) {
 			return array_key_exists($name, $values) ? $values[$name] : $default;
 		});
 	}
