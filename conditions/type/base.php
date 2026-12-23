@@ -86,8 +86,11 @@ abstract class base implements type_interface
 			'FROM'		=> array(
 				$this->autogroups_rules_table => 'agr',
 				$this->autogroups_types_table => 'agt',
+				GROUPS_TABLE => 'g',
 			),
-			'WHERE'		=> 'agr.autogroups_type_id = agt.autogroups_type_id' .
+			'WHERE'		=> 'agr.autogroups_type_id = agt.autogroups_type_id
+				AND agr.autogroups_group_id = g.group_id
+				AND g.group_type <> ' . GROUP_SPECIAL .
 				($type ? " AND agt.autogroups_type_name = '" . $this->db->sql_escape($type) . "'" : ''),
 		);
 		$sql = $this->db->sql_build_query('SELECT', $sql_array);

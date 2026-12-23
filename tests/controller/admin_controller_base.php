@@ -71,6 +71,7 @@ class admin_controller_base extends \phpbb_database_test_case
 		$lang = new \phpbb\language\language($lang_loader);
 		$user = new \phpbb\user($lang, '\phpbb\datetime');
 		$user->data['user_id'] = 2;
+		$user->data['user_type'] = USER_NORMAL;
 		$user->data['user_form_salt'] = '';
 		$this->user = $user;
 		$group_helper = $this->getMockBuilder('\phpbb\group\helper')

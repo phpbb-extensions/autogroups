@@ -117,7 +117,7 @@ class admin_controller implements admin_interface
 
 		// Display the group exemption select box
 		$exempt_groups = $this->get_exempt_groups();
-		$this->build_groups_menu(array_keys($exempt_groups));
+		$this->build_groups_menu(array_keys($exempt_groups), $this->manageable_groups_condition());
 	}
 
 	/**
@@ -126,20 +126,19 @@ class admin_controller implements admin_interface
 	public function save_autogroup_rule($autogroups_id = 0)
 	{
 		// Process auto group form data if form was submitted
-		if ($this->request->is_set_post('submit'))
+		$submit = $this->request->is_set_post('submit');
+		if ($submit && !check_form_key('phpbb_autogroups_rule'))
 		{
-			if (!check_form_key('phpbb_autogroups_rule'))
-			{
-				trigger_error($this->language->lang('FORM_INVALID') . $this->get_back_link($autogroups_id), E_USER_WARNING);
-			}
+			trigger_error($this->language->lang('FORM_INVALID') . $this->get_back_link($autogroups_id), E_USER_WARNING);
+		}
 
+		$autogroups_data = $this->get_manageable_autogroup($autogroups_id);
+		if ($submit)
+		{
 			$this->submit_autogroup_rule($autogroups_id);
 		}
 
 		add_form_key('phpbb_autogroups_rule');
-
-		// Get data for the auto group so we can display it
-		$autogroups_data = $this->get_autogroup($autogroups_id);
 
 		// If we have no auto group data yet, zero out all default values
 		if (empty($autogroups_data))
@@ -158,8 +157,11 @@ class admin_controller implements admin_interface
 		$autogroups_data['autogroups_excluded_groups'] = !empty($autogroups_data['autogroups_excluded_groups']) ? json_decode($autogroups_data['autogroups_excluded_groups'], true) : array();
 
 		// Process the auto group data for display in the template
-		$this->build_groups_menu($autogroups_data['autogroups_excluded_groups'], false, 'excluded_groups');
-		$this->build_groups_menu(array($autogroups_data['autogroups_group_id']), true);
+		$this->build_groups_menu($autogroups_data['autogroups_excluded_groups'], '', 'excluded_groups');
+		$this->build_groups_menu(
+			array($autogroups_data['autogroups_group_id']),
+			$this->manageable_groups_condition() . ' AND group_type <> ' . GROUP_SPECIAL
+		);
 		$this->build_conditions_menu($autogroups_data['autogroups_type_id']);
 		$this->template->assign_vars(array(
 			'S_ADD'			=> (bool) !$autogroups_id,
@@ -184,6 +186,8 @@ class admin_controller implements admin_interface
 	 */
 	public function delete_autogroup_rule($autogroups_id)
 	{
+		$this->get_manageable_autogroup($autogroups_id);
+
 		// Delete and auto group rule
 		$sql = 'DELETE FROM ' . $this->autogroups_rules_table . '
 			WHERE autogroups_id = ' . (int) $autogroups_id;
@@ -216,6 +220,8 @@ class admin_controller implements admin_interface
 		{
 			trigger_error($this->language->lang('FORM_INVALID') . $this->get_back_link(), E_USER_WARNING);
 		}
+
+		$this->get_manageable_autogroup($autogroups_id);
 
 		try
 		{
@@ -271,10 +277,21 @@ class admin_controller implements admin_interface
 			'autogroups_excluded_groups' => $this->request->variable('autogroups_excluded_groups', array(0)),
 		);
 
-		// Prevent form submit when no user groups are available or selected
-		if (!$data['autogroups_group_id'])
+		$sql = 'SELECT group_type, group_founder_manage
+			FROM ' . GROUPS_TABLE . '
+			WHERE group_id = ' . (int) $data['autogroups_group_id'];
+		$result = $this->db->sql_query($sql);
+		$group = $this->db->sql_fetchrow($result);
+		$this->db->sql_freeresult($result);
+
+		if (!$group || $group['group_type'] == GROUP_SPECIAL)
 		{
 			trigger_error($this->language->lang('ACP_AUTOGROUPS_INVALID_GROUPS') . $this->get_back_link($autogroups_id), E_USER_WARNING);
+		}
+
+		if (!$this->can_manage_group($group))
+		{
+			trigger_error($this->language->lang('NOT_ALLOWED_MANAGE_GROUP') . $this->get_back_link($autogroups_id), E_USER_WARNING);
 		}
 
 		// Prevent form submit when min and max values are identical
@@ -317,22 +334,43 @@ class admin_controller implements admin_interface
 	}
 
 	/**
-	 * Get one auto group rule from the database
+	 * Get an auto group rule and enforce the target group's management permissions.
 	 *
 	 * @param int $id An auto group rule identifier
 	 * @return array An auto group rule and it's associated data
 	 * @access public
 	 */
-	protected function get_autogroup($id)
+	protected function get_manageable_autogroup($id)
 	{
-		$sql = 'SELECT *
-			FROM ' . $this->autogroups_rules_table . '
-			WHERE autogroups_id = ' . (int) $id;
+		if (!$id)
+		{
+			return [];
+		}
+
+		$sql = 'SELECT agr.*, g.group_founder_manage
+			FROM ' . $this->autogroups_rules_table . ' agr
+			LEFT JOIN ' . GROUPS_TABLE . ' g ON g.group_id = agr.autogroups_group_id
+			WHERE agr.autogroups_id = ' . (int) $id;
 		$result = $this->db->sql_query($sql);
 		$autogroups_data = $this->db->sql_fetchrow($result);
 		$this->db->sql_freeresult($result);
 
+		if ($autogroups_data && !$this->can_manage_group($autogroups_data))
+		{
+			trigger_error($this->language->lang('NOT_ALLOWED_MANAGE_GROUP') . $this->get_back_link(), E_USER_WARNING);
+		}
+
 		return $autogroups_data ?: [];
+	}
+
+	protected function can_manage_group(array $group)
+	{
+		return !$group['group_founder_manage'] || $this->user->data['user_type'] == USER_FOUNDER;
+	}
+
+	protected function manageable_groups_condition()
+	{
+		return $this->user->data['user_type'] == USER_FOUNDER ? '1 = 1' : 'group_founder_manage = 0';
 	}
 
 	/**
@@ -363,25 +401,19 @@ class admin_controller implements admin_interface
 	}
 
 	/**
-	 * Set the user groups marked as exempt from default switching.
-	 * Sets the 'autogroup_default_exempt' field for all groups in
-	 * $group_ids to true, while all other groups are set to false.
+	 * Replace the exemptions for groups the current administrator can manage.
 	 *
 	 * @param array $group_ids An array of group ids
-	 * @param bool  $flag      True or false
 	 */
-	protected function set_exempt_groups($group_ids, $flag = true)
+	protected function set_exempt_groups($group_ids)
 	{
 		$sql = 'UPDATE ' . GROUPS_TABLE . '
-			SET autogroup_default_exempt = ' . (int) $flag . '
-			WHERE ' . $this->db->sql_in_set('group_id', $group_ids, !$flag, true);
+			SET autogroup_default_exempt = CASE
+				WHEN ' . $this->db->sql_in_set('group_id', $group_ids, false, true) . ' THEN 1
+				ELSE 0
+			END
+			WHERE ' . $this->manageable_groups_condition();
 		$this->db->sql_query($sql);
-
-		// Recursively recall this function with false, to set all other groups to false
-		if ($flag !== false)
-		{
-			$this->set_exempt_groups($group_ids, false);
-		}
 	}
 
 	/**
@@ -433,19 +465,15 @@ class admin_controller implements admin_interface
 	 * Build template vars for a select menu of user groups
 	 *
 	 * @param array  $selected                  An array of identifiers for selected group(s)
-	 * @param bool   $exclude_predefined_groups Exclude GROUP_SPECIAL
+	 * @param string $where_sql                 Optional SQL condition for eligible groups
 	 * @param string $block                     Name of the template block vars array
 	 * @return void
 	 * @access protected
 	 */
-	protected function build_groups_menu($selected, $exclude_predefined_groups = false, $block = 'groups')
+	protected function build_groups_menu($selected, $where_sql, $block = 'groups')
 	{
-		foreach ($this->query_groups() as $group)
+		foreach ($this->query_groups($where_sql) as $group)
 		{
-			if ($exclude_predefined_groups && $group['group_type'] == GROUP_SPECIAL)
-			{
-				continue;
-			}
 			$this->template->assign_block_vars($block, array(
 				'GROUP_ID'		=> $group['group_id'],
 				'GROUP_NAME'	=> $this->group_helper->get_name($group['group_name']),
