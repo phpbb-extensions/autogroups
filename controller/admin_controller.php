@@ -128,8 +128,15 @@ class admin_controller implements admin_interface
 		// Process auto group form data if form was submitted
 		if ($this->request->is_set_post('submit'))
 		{
+			if (!check_form_key('phpbb_autogroups_rule'))
+			{
+				trigger_error($this->language->lang('FORM_INVALID') . $this->get_back_link($autogroups_id), E_USER_WARNING);
+			}
+
 			$this->submit_autogroup_rule($autogroups_id);
 		}
+
+		add_form_key('phpbb_autogroups_rule');
 
 		// Get data for the auto group so we can display it
 		$autogroups_data = $this->get_autogroup($autogroups_id);

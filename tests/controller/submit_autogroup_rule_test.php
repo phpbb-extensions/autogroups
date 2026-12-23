@@ -124,11 +124,19 @@ class submit_autogroup_rule_test extends admin_controller_base
 	 */
 	public function test_submit_autogroup_rule($id, $requestMap, $errNo)
 	{
+		global $config, $request;
+
+		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
+		$request = $this->request;
+		$creation_time = time() - 1;
+		$requestMap[] = array('creation_time', 0, false, \phpbb\request\request_interface::REQUEST, $creation_time);
+		$requestMap[] = array('form_token', '', false, \phpbb\request\request_interface::REQUEST, hash_hmac('sha256', $creation_time . '|phpbb_autogroups_rule|', $this->user->data['user_form_salt']));
+
 		// Assert the admin_controller is instantiated
 		self::assertInstanceOf('\phpbb\autogroups\controller\admin_controller', $this->admin_controller);
 
 		// Return true from is_set_post()
-		$this->request->expects(self::once())
+		$this->request->expects(self::exactly(3))
 			->method('is_set_post')
 			->willReturn(true);
 
@@ -141,6 +149,38 @@ class submit_autogroup_rule_test extends admin_controller_base
 		$this->setExpectedTriggerError($errNo);
 
 		// Call the save_autogroup_rule() method
+		$this->admin_controller->save_autogroup_rule($id);
+	}
+
+	public function invalid_form_key_data()
+	{
+		return array(
+			'missing on add' => array(0, ''),
+			'invalid on edit' => array(1, 'invalid-token'),
+		);
+	}
+
+	/**
+	 * @dataProvider invalid_form_key_data
+	 */
+	public function test_rejects_invalid_form_key($id, $token)
+	{
+		global $config, $request;
+
+		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
+		$request = $this->request;
+		$request->method('is_set_post')->willReturnMap(array(
+			array('submit', true),
+			array('creation_time', $token !== ''),
+			array('form_token', $token !== ''),
+		));
+		$request->method('variable')->willReturnMap(array(
+			array('creation_time', 0, false, \phpbb\request\request_interface::REQUEST, time() - 1),
+			array('form_token', '', false, \phpbb\request\request_interface::REQUEST, $token),
+		));
+		$this->manager->expects(self::never())->method('sync_autogroups');
+
+		$this->setExpectedTriggerError(E_USER_WARNING, $this->user->lang('FORM_INVALID'));
 		$this->admin_controller->save_autogroup_rule($id);
 	}
 }
