@@ -106,6 +106,8 @@ abstract class base implements type_interface
 	 */
 	public function add_users_to_group($user_id_ary, $group_rule_data)
 	{
+		$user_id_ary = $this->helper->prepare_users_for_query($user_id_ary);
+
 		// Set this variable for readability in the code below
 		$group_id = $group_rule_data['autogroups_group_id'];
 
@@ -121,9 +123,6 @@ abstract class base implements type_interface
 		// Set group as default?
 		if ($group_rule_data['autogroups_default'])
 		{
-			// Make sure user_id_ary is an array
-			$user_id_ary = $this->helper->prepare_users_for_query($user_id_ary);
-
 			// Get array of users exempt from default group switching
 			$default_exempt_users = $this->helper->get_default_exempt_users();
 
@@ -143,6 +142,8 @@ abstract class base implements type_interface
 	 */
 	public function remove_users_from_group($user_id_ary, $group_rule_data)
 	{
+		$user_id_ary = $this->helper->prepare_users_for_query($user_id_ary);
+
 		// Return if the user_id_array is empty
 		if (!count($user_id_ary))
 		{

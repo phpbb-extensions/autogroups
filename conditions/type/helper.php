@@ -134,12 +134,24 @@ class helper
 	 */
 	public function send_notifications($type, $user_id_ary, $group_id)
 	{
+		if (!$user_id_ary)
+		{
+			return;
+		}
+
 		if (!function_exists('get_group_name'))
 		{
 			include $this->phpbb_root_path . 'includes/functions_user.' . $this->php_ext;
 		}
 
-		$this->notification_manager->add_notifications("phpbb.autogroups.notification.type.$type", array(
+		$notification_type_prefix = 'phpbb.autogroups.notification.type.';
+		// Replace both previous membership notices for these recipients and this group.
+		$this->notification_manager->delete_notifications(array(
+			$notification_type_prefix . 'group_added',
+			$notification_type_prefix . 'group_removed',
+		), $group_id, false, $user_id_ary);
+
+		$this->notification_manager->add_notifications($notification_type_prefix . $type, array(
 			'user_ids'		=> $user_id_ary,
 			'group_id'		=> $group_id,
 			'group_name'	=> get_group_name($group_id),
