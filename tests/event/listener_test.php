@@ -144,6 +144,27 @@ class listener_test extends \phpbb_test_case
 		}
 	}
 
+	public function test_post_visibility_delegates_to_posts_condition()
+	{
+		$this->set_listener();
+		$change = array(
+			'topic_id' => 50,
+			'post_id' => array(100, 101),
+			'data' => array(
+				'post_visibility' => ITEM_DELETED,
+				'post_delete_time' => 200,
+				'post_delete_user' => 2,
+			),
+		);
+		$this->manager->expects(self::once())
+			->method('check_condition')
+			->with('phpbb.autogroups.type.posts', array('visibility_change' => $change));
+
+		$dispatcher = new \phpbb\event\dispatcher();
+		$dispatcher->addSubscriber($this->listener);
+		$dispatcher->trigger_event('core.set_post_visibility_after', $change);
+	}
+
 	/**
 	 * Data set for test_autogroup_listeners
 	 *

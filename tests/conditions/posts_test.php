@@ -227,6 +227,45 @@ class posts_test extends type_test_case
 		self::assertEquals($expected, $result[$user_id]);
 	}
 
+	public function visibility_change_data()
+	{
+		return array(
+			'single soft delete' => array(100, ITEM_DELETED, array(2 => 7), 1),
+			'bulk soft delete' => array(array(100, 101), ITEM_DELETED, array(2 => 7, 3 => 9), 1),
+			'topic restore' => array(false, ITEM_APPROVED, array(1 => 3, 2 => 7), 1),
+			'reapproval pending' => array(102, ITEM_REAPPROVE, array(), 0),
+		);
+	}
+
+	/**
+	 * @dataProvider visibility_change_data
+	 */
+	public function test_get_users_for_visibility_change($post_id, $visibility, $expected, $expected_queries)
+	{
+		$this->helper_update_user_data(1, 3);
+		$this->helper_update_user_data(2, 7);
+		$this->helper_update_user_data(3, 9);
+
+		$condition = $this->get_condition();
+		$queries_before = $this->db->sql_num_queries();
+		$users = $condition->get_users_for_condition(array(
+			'visibility_change' => array(
+				'topic_id' => 50,
+				'post_id' => $post_id,
+				'data' => array(
+					'post_visibility' => $visibility,
+					'post_delete_time' => 200,
+					'post_delete_user' => 2,
+				),
+			),
+		));
+
+		self::assertSame($expected_queries, $this->db->sql_num_queries() - $queries_before);
+		$counts = array_map('intval', array_column($users, 'user_posts', 'user_id'));
+		ksort($counts);
+		self::assertSame($expected, $counts);
+	}
+
 	/**
 	 * Update the database with new post count values for a user
 	 *
