@@ -50,8 +50,7 @@ class posts extends \phpbb\autogroups\conditions\type\base
 
 	/**
 	 * Get users to apply to this condition
-	 * Posts expects to receive user_id(s) or it will return empty,
-	 * except during a 'sync' action which will return all users.
+	 * Checks supplied users, authors affected by a visibility change, or all users during a sync.
 	 *
 	 * @param array $options Array of optional data
 	 * @return array Array of users ids as keys and their condition data as values
@@ -70,17 +69,26 @@ class posts extends \phpbb\autogroups\conditions\type\base
 			'action'	=> '',
 		), $options);
 
-		// Prepare the user ids data for use in the query
-		$user_ids = $this->helper->prepare_users_for_query($options['users']);
+		if (isset($options['visibility_change']))
+		{
+			$change = $options['visibility_change'];
+			if (!in_array($change['data']['post_visibility'], array(ITEM_APPROVED, ITEM_DELETED)))
+			{
+				return array();
+			}
 
-		// Is this a sync action? If so, we want to get all users
-		// by setting the $negate arg to true in sql_in_set for 1=1
-		$sync = $options['action'] === 'sync';
+			$where_sql = $this->visibility_author_filter($change);
+		}
+		else
+		{
+			$user_ids = $this->helper->prepare_users_for_query($options['users']);
+			$where_sql = $this->db->sql_in_set('user_id', $user_ids, $options['action'] === 'sync', true);
+		}
 
 		// Get data for the users to be checked (exclude bots and guests)
 		$sql = 'SELECT user_id, ' . implode(', ', $condition_data) . '
 			FROM ' . USERS_TABLE . '
-			WHERE ' . $this->db->sql_in_set('user_id', $user_ids, $sync, true) . '
+			WHERE ' . $where_sql . '
 				AND user_type <> ' . USER_IGNORE;
 		$result = $this->db->sql_query($sql);
 
@@ -95,6 +103,35 @@ class posts extends \phpbb\autogroups\conditions\type\base
 	}
 
 	/**
+	 * Build a SQL filter for authors whose counted posts changed visibility.
+	 *
+	 * @param array $change Topic ID, post IDs (or false for the whole topic), and updated post visibility data
+	 * @return string SQL condition matching the affected user IDs
+	 */
+	protected function visibility_author_filter(array $change)
+	{
+		$data = $change['data'];
+		$sql = 'SELECT poster_id
+			FROM ' . POSTS_TABLE . '
+			WHERE topic_id = ' . (int) $change['topic_id'] . '
+				AND post_postcount = 1
+				AND post_visibility = ' . (int) $data['post_visibility'];
+
+		if ($change['post_id'])
+		{
+			$sql .= ' AND ' . $this->db->sql_in_set('post_id', array_map('intval', (array) $change['post_id']));
+		}
+		else
+		{
+			// A topic restore can leave posts from earlier deletions untouched.
+			$sql .= ' AND post_delete_time = ' . (int) $data['post_delete_time'] . '
+				AND post_delete_user = ' . (int) $data['post_delete_user'];
+		}
+
+		return 'user_id IN (' . $sql . ')';
+	}
+
+	/**
 	 * Check condition
 	 *
 	 * @param array $user_row Array of user data to perform checks on
@@ -104,6 +141,11 @@ class posts extends \phpbb\autogroups\conditions\type\base
 	 */
 	public function check($user_row, $options = array())
 	{
+		if (!$user_row)
+		{
+			return;
+		}
+
 		// Merge default options
 		$options = array_merge(array(
 			'action'	=> '',

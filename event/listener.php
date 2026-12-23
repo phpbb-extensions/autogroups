@@ -52,7 +52,7 @@ class listener implements EventSubscriberInterface
 			// Auto Groups "Posts" listeners
 			'core.submit_post_end'		=> 'submit_post_check',
 			'core.delete_posts_after'	=> 'delete_post_check',
-			'core.approve_posts_after'	=> 'approve_post_check',
+			'core.set_post_visibility_after' => 'post_visibility_check',
 
 			// Auto Groups "Warnings" listeners
 			'core.mcp_warn_post_after'	=> 'add_warning_check',
@@ -131,16 +131,20 @@ class listener implements EventSubscriberInterface
 	}
 
 	/**
-	 * Check user's post count after approving a post for auto groups
+	 * Check affected authors after phpBB updates their post counts.
 	 *
 	 * @param \phpbb\event\data $event The event object
 	 * @return void
 	 * @access public
 	 */
-	public function approve_post_check($event)
+	public function post_visibility_check($event)
 	{
 		$this->manager->check_condition('phpbb.autogroups.type.posts', array(
-			'users'		=> array_column($event['post_info'], 'poster_id'),
+			'visibility_change' => array(
+				'topic_id' => $event['topic_id'],
+				'post_id' => $event['post_id'],
+				'data' => $event['data'],
+			),
 		));
 	}
 

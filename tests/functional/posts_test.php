@@ -43,4 +43,51 @@ class posts_test extends autogroups_base
 		$this->create_post(2, $post['topic_id'], 'Re: Auto Groups Test Post', 'This is a test post posted by the testing framework.');
 		$this->assertNotInGroup(2, $test_data['group_name']);
 	}
+
+	public function test_posts_rule_after_soft_delete_and_restore()
+	{
+		$group_name = 'test-post-visibility';
+		$group_id = $this->create_group($group_name);
+		$this->create_autogroup_rule('posts', $group_id, 3, 0);
+		$this->set_flood_interval(0);
+
+		$username = 'post visibility author';
+		$user_id = $this->create_user($username);
+		$this->logout();
+		$this->login($username);
+
+		$topic = $this->create_topic(2, 'Post visibility rule', 'First counted post.');
+		$topic_id = $topic['topic_id'];
+		$this->create_post(2, $topic_id, 'Second counted post', 'Second counted post.');
+		$post = $this->create_post(2, $topic_id, 'Third counted post', 'Third counted post.');
+		$post_id = $post['post_id'];
+		$this->assertInGroup($user_id, $group_name);
+
+		$crawler = self::request('GET', "posting.php?mode=delete&f=2&p=$post_id&sid={$this->sid}");
+		$crawler = self::submit($crawler->selectButton($this->lang('YES'))->form());
+		$this->assertContainsLang('POST_DELETED', $crawler->text());
+		$this->assertNotInGroup($user_id, $group_name);
+		$this->logout();
+		$this->login();
+		$this->add_lang('mcp');
+
+		$crawler = self::request('GET', "viewtopic.php?t=$topic_id&sid={$this->sid}");
+		$form = $crawler->filter("#p$post_id")->selectButton($this->lang('RESTORE'))->form();
+		$crawler = self::submit($form);
+		$crawler = self::submit($crawler->selectButton($this->lang('YES'))->form());
+		$this->assertContainsLang('POST_RESTORED_SUCCESS', $crawler->text());
+		$this->assertInGroup($user_id, $group_name);
+
+		$crawler = self::request('GET', "viewtopic.php?t=$topic_id&sid={$this->sid}");
+		$crawler = self::$client->click($crawler->selectLink($this->lang('MCP_SHORT'))->link());
+		$form = $crawler->selectButton($this->lang('SUBMIT'))->form();
+		$form->disableValidation()->setValues([
+			'action' => 'delete_post',
+			'post_id_list' => [$post_id],
+		]);
+		$crawler = self::submit($form);
+		$crawler = self::submit($crawler->selectButton($this->lang('YES'))->form());
+		$this->assertContainsLang('POST_DELETED_SUCCESS', $crawler->text());
+		$this->assertNotInGroup($user_id, $group_name);
+	}
 }
