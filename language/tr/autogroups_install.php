@@ -19,5 +19,5 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Otomatik Gruplar etkinleştirilemedi. phpBB 3.2.0 ve/veya PHP 5.5.0 asgari gereksinimleri karşılanmadı.',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Otomatik Gruplar etkinleştirilemedi. phpBB 3.2.8 ve/veya PHP 5.5.0 asgari gereksinimleri karşılanmadı.',
 ));

@@ -19,5 +19,5 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Automatsko upravljanje grupama nije moglo biti omogućeno. Nisu zadovoljeni minimalni zahtjevi za phpBB 3.2.0 i/ili PHP 5.5.0.',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Automatsko upravljanje grupama nije moglo biti omogućeno. Nisu zadovoljeni minimalni zahtjevi za phpBB 3.2.8 i/ili PHP 5.5.0.',
 ));

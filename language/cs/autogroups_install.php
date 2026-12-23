@@ -19,5 +19,5 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Automatické skupiny se nepodařilo povolit. Nebyly splněny minimální požadavky phpBB 3.2.0 a/nebo PHP 5.5.0.',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Automatické skupiny se nepodařilo povolit. Nebyly splněny minimální požadavky phpBB 3.2.8 a/nebo PHP 5.5.0.',
 ));
