@@ -192,6 +192,7 @@ class admin_controller implements admin_interface
 		$sql = 'DELETE FROM ' . $this->autogroups_rules_table . '
 			WHERE autogroups_id = ' . (int) $autogroups_id;
 		$this->db->sql_query($sql);
+		$this->cache->destroy('sql', $this->autogroups_rules_table);
 
 		// Log the action
 		$this->log->add('admin', $this->user->data['user_id'], $this->user->ip, 'ACP_AUTOGROUPS_DELETE_LOG', time());

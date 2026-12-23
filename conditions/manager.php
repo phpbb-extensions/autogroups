@@ -148,6 +148,7 @@ class manager
 			$this->db->sql_query($sql);
 
 			// Clear any cached autogroups data
+			$this->cache->destroy('sql', $this->autogroups_rules_table);
 			$this->cache->destroy('_autogroups_type_ids');
 		}
 		catch (runtime_exception $e)
@@ -169,6 +170,7 @@ class manager
 		$sql = 'DELETE FROM ' . $this->autogroups_rules_table . '
 			WHERE autogroups_group_id = ' . (int) $group_id;
 		$this->db->sql_query($sql);
+		$this->cache->destroy('sql', $this->autogroups_rules_table);
 	}
 
 	/**

@@ -39,6 +39,10 @@ class purge_autogroups_group_test extends base_manager
 	{
 		$autogroups_id = array();
 
+		$this->cache->expects(self::once())
+			->method('destroy')
+			->with('sql', 'phpbb_autogroups_rules');
+
 		// Delete autogroup rule(s) by group_id
 		$this->manager->purge_autogroups_group($group_id);
 
