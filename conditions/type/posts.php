@@ -71,13 +71,26 @@ class posts extends \phpbb\autogroups\conditions\type\base
 
 		if (isset($options['visibility_change']))
 		{
-			$change = $options['visibility_change'];
-			if (!in_array($change['data']['post_visibility'], array(ITEM_APPROVED, ITEM_DELETED)))
+			$options['visibility_changes'] = array($options['visibility_change']);
+		}
+
+		if (isset($options['visibility_changes']))
+		{
+			$filters = array();
+			foreach ($options['visibility_changes'] as $change)
+			{
+				if (in_array($change['data']['post_visibility'], array(ITEM_APPROVED, ITEM_DELETED)))
+				{
+					$filters[] = '(' . $this->visibility_post_filter($change) . ')';
+				}
+			}
+			if (!$filters)
 			{
 				return array();
 			}
 
-			$where_sql = $this->visibility_author_filter($change);
+			$where_sql = 'user_id IN (SELECT poster_id FROM ' . POSTS_TABLE . '
+				WHERE post_postcount = 1 AND (' . implode(' OR ', $filters) . '))';
 		}
 		else
 		{
@@ -103,18 +116,15 @@ class posts extends \phpbb\autogroups\conditions\type\base
 	}
 
 	/**
-	 * Build a SQL filter for authors whose counted posts changed visibility.
+	 * Build a SQL filter for posts affected by a visibility change.
 	 *
 	 * @param array $change Topic ID, post IDs (or false for the whole topic), and updated post visibility data
-	 * @return string SQL condition matching the affected user IDs
+	 * @return string SQL condition matching the affected posts
 	 */
-	protected function visibility_author_filter(array $change)
+	protected function visibility_post_filter(array $change)
 	{
 		$data = $change['data'];
-		$sql = 'SELECT poster_id
-			FROM ' . POSTS_TABLE . '
-			WHERE topic_id = ' . (int) $change['topic_id'] . '
-				AND post_postcount = 1
+		$sql = 'topic_id = ' . (int) $change['topic_id'] . '
 				AND post_visibility = ' . (int) $data['post_visibility'];
 
 		if ($change['post_id'])
@@ -128,7 +138,7 @@ class posts extends \phpbb\autogroups\conditions\type\base
 				AND post_delete_user = ' . (int) $data['post_delete_user'];
 		}
 
-		return 'user_id IN (' . $sql . ')';
+		return $sql;
 	}
 
 	/**

@@ -30,6 +30,60 @@ class posts_test extends type_test_case
 		);
 	}
 
+	private function get_manager()
+	{
+		$this->phpbb_container->set($this->condition_type, $this->get_condition());
+		return new \phpbb\autogroups\conditions\manager(
+			array(),
+			$this->phpbb_container,
+			$this->phpbb_container->get('cache.driver'),
+			$this->db,
+			$this->lang,
+			'phpbb_autogroups_rules',
+			'phpbb_autogroups_types'
+		);
+	}
+
+	public function test_sync_updates_only_the_selected_rule()
+	{
+		$this->helper_update_user_data(1, 10);
+		$this->helper_update_user_data(2, 10);
+		$this->helper_update_user_data(3, 100);
+
+		$this->get_manager()->sync_autogroups(1);
+
+		$groups = $this->helper->get_users_groups(array(1, 3));
+		self::assertContains(2, array_map('intval', $groups[1]));
+		self::assertNotContains(3, array_map('intval', $groups[3]));
+	}
+
+	public function test_bulk_approval_skips_intermediate_membership_changes()
+	{
+		$this->db->sql_query('UPDATE ' . POSTS_TABLE . ' SET poster_id = 1 WHERE post_id = 106');
+		$dispatcher = new \phpbb\event\dispatcher();
+		$dispatcher->addSubscriber(new \phpbb\autogroups\event\listener($this->get_manager(), $this->user));
+		$this->notification_manager->expects(self::never())->method('add_notifications');
+
+		// Rule 1 applies at 20 posts, but the batch takes this author from 19 to 21.
+		$this->helper_update_user_data(1, 20);
+		$dispatcher->trigger_event('core.set_post_visibility_after', array(
+			'topic_id' => 50,
+			'post_id' => array(102),
+			'data' => array('post_visibility' => ITEM_APPROVED),
+		));
+		$this->helper_update_user_data(1, 21);
+		$dispatcher->trigger_event('core.set_post_visibility_after', array(
+			'topic_id' => 51,
+			'post_id' => array(106),
+			'data' => array('post_visibility' => ITEM_APPROVED),
+		));
+		$dispatcher->trigger_event('core.approve_posts_after', array());
+
+		$groups = $this->helper->get_users_groups(array(1));
+		self::assertNotContains(2, array_map('intval', $groups[1]));
+		self::assertSame(1, (int) $this->helper_default_groups(array(1))[1]);
+	}
+
 	/**
 	 * Mock settings in the database:
 	 * Post count between 10 - 20 adds to group 2 as default

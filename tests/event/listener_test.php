@@ -53,6 +53,9 @@ class listener_test extends \phpbb_test_case
 			'core.submit_post_end',
 			'core.delete_posts_after',
 			'core.set_post_visibility_after',
+			'core.approve_posts_after',
+			'core.approve_topics_after',
+			'core.garbage_collection',
 			'core.mcp_warn_post_after',
 			'core.mcp_warn_user_after',
 			'core.session_create_after',
@@ -163,6 +166,43 @@ class listener_test extends \phpbb_test_case
 		$dispatcher = new \phpbb\event\dispatcher();
 		$dispatcher->addSubscriber($this->listener);
 		$dispatcher->trigger_event('core.set_post_visibility_after', $change);
+	}
+
+	public function approval_completion_events()
+	{
+		return array(
+			array('core.approve_posts_after'),
+			array('core.approve_topics_after'),
+			array('core.garbage_collection'),
+		);
+	}
+
+	/** @dataProvider approval_completion_events */
+	public function test_approval_checks_wait_for_batch_completion($completion_event)
+	{
+		$this->set_listener();
+		$dispatcher = new \phpbb\event\dispatcher();
+		$dispatcher->addSubscriber($this->listener);
+		$changes = array(
+			array('topic_id' => 50, 'post_id' => array(100), 'data' => array('post_visibility' => ITEM_APPROVED)),
+			array('topic_id' => 51, 'post_id' => false, 'data' => array('post_visibility' => ITEM_APPROVED)),
+		);
+
+		$completed = false;
+		$this->manager->expects(self::once())
+			->method('check_condition')
+			->with('phpbb.autogroups.type.posts', array('visibility_changes' => $changes))
+			->willReturnCallback(function () use (&$completed) {
+				self::assertTrue($completed);
+			});
+
+		foreach ($changes as $change)
+		{
+			$dispatcher->trigger_event('core.set_post_visibility_after', $change);
+		}
+		$completed = true;
+		$dispatcher->trigger_event($completion_event, array());
+		$dispatcher->trigger_event('core.garbage_collection', array());
 	}
 
 	/**
