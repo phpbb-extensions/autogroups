@@ -176,6 +176,11 @@ abstract class base implements type_interface
 
 		foreach ($group_rules as $group_rule)
 		{
+			if (isset($options['rule_id']) && $group_rule['autogroups_id'] != $options['rule_id'])
+			{
+				continue;
+			}
+
 			// Only check group rules set for this condition type
 			if ($group_rule['autogroups_type_name'] === $this->get_condition_type())
 			{

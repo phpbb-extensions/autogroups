@@ -321,11 +321,12 @@ class manager
 		// Get the auto group type name used by the specified auto group rule
 		$autogroups_type_name = $this->get_autogroups_type_name(0, $autogroups_rule_id);
 
-		// If auto group type exists, run it
+		// Run the requested rule through its condition type.
 		if ($autogroups_type_name !== false)
 		{
 			$this->check_condition($autogroups_type_name, array(
 				'action'	=> 'sync',
+				'rule_id'	=> (int) $autogroups_rule_id,
 			));
 		}
 	}
