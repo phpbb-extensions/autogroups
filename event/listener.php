@@ -23,6 +23,9 @@ class listener implements EventSubscriberInterface
 	/** @var \phpbb\user */
 	protected $user;
 
+	/** @var array Post visibility changes pending approval checks */
+	protected $approved_post_changes = array();
+
 	/**
 	 * Constructor
 	 *
@@ -52,7 +55,10 @@ class listener implements EventSubscriberInterface
 			// Auto Groups "Posts" listeners
 			'core.submit_post_end'		=> 'submit_post_check',
 			'core.delete_posts_after'	=> 'delete_post_check',
-			'core.approve_posts_after'	=> 'approve_post_check',
+			'core.set_post_visibility_after' => 'post_visibility_check',
+			'core.approve_posts_after'		=> 'check_approved_posts',
+			'core.approve_topics_after'		=> 'check_approved_posts',
+			'core.garbage_collection'		=> 'check_approved_posts',
 
 			// Auto Groups "Warnings" listeners
 			'core.mcp_warn_post_after'	=> 'add_warning_check',
@@ -131,17 +137,43 @@ class listener implements EventSubscriberInterface
 	}
 
 	/**
-	 * Check user's post count after approving a post for auto groups
+	 * Check affected authors after phpBB updates their post counts.
 	 *
 	 * @param \phpbb\event\data $event The event object
 	 * @return void
 	 * @access public
 	 */
-	public function approve_post_check($event)
+	public function post_visibility_check($event)
 	{
-		$this->manager->check_condition('phpbb.autogroups.type.posts', array(
-			'users'		=> array_column($event['post_info'], 'poster_id'),
-		));
+		$change = array(
+			'topic_id' => $event['topic_id'],
+			'post_id' => $event['post_id'],
+			'data' => $event['data'],
+		);
+
+		// The MCP updates one topic at a time. Check authors after the whole batch.
+		if ($change['data']['post_visibility'] == ITEM_APPROVED)
+		{
+			$this->approved_post_changes[] = $change;
+			return;
+		}
+
+		$this->manager->check_condition('phpbb.autogroups.type.posts', array('visibility_change' => $change));
+	}
+
+	/**
+	 * Check accumulated approvals at the end of an MCP batch or before phpBB closes the database.
+	 */
+	public function check_approved_posts()
+	{
+		if (!$this->approved_post_changes)
+		{
+			return;
+		}
+
+		$changes = $this->approved_post_changes;
+		$this->approved_post_changes = array();
+		$this->manager->check_condition('phpbb.autogroups.type.posts', array('visibility_changes' => $changes));
 	}
 
 	/**

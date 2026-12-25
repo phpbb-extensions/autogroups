@@ -19,5 +19,5 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'L’extension Auto Groups n’a pas pu être activée. La configuration minimale requise de phpBB 3.2.0 et/ou PHP 5.5.0 n’est pas satisfaite.',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'L’extension Auto Groups n’a pas pu être activée. La configuration minimale requise de phpBB 3.2.8 et/ou PHP 5.5.0 n’est pas satisfaite.',
 ));

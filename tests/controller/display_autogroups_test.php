@@ -104,4 +104,20 @@ class display_autogroups_test extends admin_controller_base
 		// Call the display_autogroups() method
 		$this->admin_controller->display_autogroups();
 	}
+
+	public function test_exemption_menu_omits_founder_managed_groups()
+	{
+		$this->db->sql_query('UPDATE ' . GROUPS_TABLE . ' SET group_founder_manage = 1 WHERE group_id = 2');
+		$group_ids = array();
+		$this->template->method('assign_block_vars')->willReturnCallback(function ($block, $vars) use (&$group_ids) {
+			if ($block === 'groups')
+			{
+				$group_ids[] = (int) $vars['GROUP_ID'];
+			}
+		});
+
+		$this->admin_controller->display_autogroups();
+
+		self::assertSame(array(1), $group_ids);
+	}
 }

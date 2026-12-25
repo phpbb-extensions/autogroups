@@ -34,7 +34,7 @@ class sync_autogroups_test extends base_manager
 	public function test_sync_autogroups($type_name, $rule_id)
 	{
 		// Options data always passed by sync_autogroups to check()
-		$options = array('action' => 'sync');
+		$options = array('action' => 'sync', 'rule_id' => $rule_id);
 
 		// Mock get_users_for_condition() and test expected values
 		$this->condition->expects(self::once())

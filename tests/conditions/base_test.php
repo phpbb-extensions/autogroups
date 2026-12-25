@@ -106,6 +106,17 @@ class base_test extends base
 		self::assertEquals($expected, $result);
 	}
 
+	public function test_get_group_rules_skips_predefined_targets()
+	{
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules SET autogroups_group_id = 1 WHERE autogroups_id = 1');
+
+		$rules = $this->get_condition()->get_group_rules($this->condition_type);
+		$ids = array_map('intval', array_column($rules, 'autogroups_id'));
+		sort($ids);
+
+		self::assertSame(array(2, 3, 4), $ids);
+	}
+
 	/**
 	 * Data for test_add_users_to_group
 	 */

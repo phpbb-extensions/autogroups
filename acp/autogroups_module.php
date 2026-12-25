@@ -36,7 +36,7 @@ class autogroups_module
 		// Add the auto groups ACP lang file
 		$language->add_lang('autogroups_acp', 'phpbb/autogroups');
 
-		// Get an instance of the admin controller
+		/** @var \phpbb\autogroups\controller\admin_controller $admin_controller */
 		$admin_controller = $phpbb_container->get('phpbb.autogroups.admin_controller');
 
 		// Requests

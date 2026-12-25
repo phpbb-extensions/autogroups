@@ -31,6 +31,9 @@ class base_manager extends \phpbb_database_test_case
 	/** @var \PHPUnit\Framework\MockObject\MockObject|\Symfony\Component\DependencyInjection\ContainerInterface */
 	protected $container;
 
+	/** @var \PHPUnit\Framework\MockObject\MockObject|\phpbb_mock_cache */
+	protected $cache;
+
 	/** @var \phpbb\db\driver\driver_interface */
 	protected $db;
 
@@ -58,7 +61,7 @@ class base_manager extends \phpbb_database_test_case
 		$lang_loader = new \phpbb\language\language_file_loader($phpbb_root_path, $phpEx);
 		$this->lang = new \phpbb\language\language($lang_loader);
 		$this->user = new \phpbb\user($this->lang, '\phpbb\datetime');
-		$cache = new \phpbb_mock_cache();
+		$this->cache = $this->createPartialMock(\phpbb_mock_cache::class, ['destroy']);
 		$this->container = $this->getMockBuilder('\Symfony\Component\DependencyInjection\ContainerInterface')
 			->disableOriginalConstructor()
 			->getMock();
@@ -75,7 +78,7 @@ class base_manager extends \phpbb_database_test_case
 				'phpbb.autogroups.type.sample3' => '',
 			),
 			$this->container,
-			$cache,
+			$this->cache,
 			$this->db,
 			$this->lang,
 			'phpbb_autogroups_rules',

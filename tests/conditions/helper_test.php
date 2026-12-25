@@ -109,7 +109,7 @@ class helper_test extends base
 	{
 		return array(
 			array(
-				'posts',
+				'group_added',
 				array(
 					'user_ids' => array(1, 2, 3),
 					'group_id' => 2,
@@ -117,19 +117,11 @@ class helper_test extends base
 				),
 			),
 			array(
-				'membership',
+				'group_removed',
 				array(
-					'user_ids' => array(0),
+					'user_ids' => array(2),
 					'group_id' => 3,
 					'group_name' => 'BAR',
-				),
-			),
-			array(
-				'warnings',
-				array(
-					'user_ids' => array(),
-					'group_id' => 4,
-					'group_name' => 'Global moderators',
 				),
 			),
 		);
@@ -142,10 +134,32 @@ class helper_test extends base
 	 */
 	public function test_send_notifications($type, $expected)
 	{
+		$deleted = false;
+		$this->notification_manager->expects(self::once())
+			->method('delete_notifications')
+			->with(array(
+				'phpbb.autogroups.notification.type.group_added',
+				'phpbb.autogroups.notification.type.group_removed',
+			), $expected['group_id'], false, $expected['user_ids'])
+			->willReturnCallback(function () use (&$deleted) {
+				$deleted = true;
+			});
+
 		$this->notification_manager->expects(self::once())
 			->method('add_notifications')
-			->with("phpbb.autogroups.notification.type.$type", $expected);
+			->with("phpbb.autogroups.notification.type.$type", $expected)
+			->willReturnCallback(function () use (&$deleted) {
+				self::assertTrue($deleted);
+			});
 
 		$this->helper->send_notifications($type, $expected['user_ids'], $expected['group_id']);
+	}
+
+	public function test_send_notifications_skips_empty_recipient_list()
+	{
+		$this->notification_manager->expects(self::never())->method('delete_notifications');
+		$this->notification_manager->expects(self::never())->method('add_notifications');
+
+		$this->helper->send_notifications('group_added', array(), 2);
 	}
 }

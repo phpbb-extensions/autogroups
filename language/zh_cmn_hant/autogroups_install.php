@@ -19,5 +19,5 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> '無法啟用自動分組。未符合 phpBB 3.2.0 和/或 PHP 5.5.0 的最低要求。',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> '無法啟用自動分組。未符合 phpBB 3.2.8 和/或 PHP 5.5.0 的最低要求。',
 ));
