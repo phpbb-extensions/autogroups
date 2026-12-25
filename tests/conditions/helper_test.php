@@ -134,22 +134,22 @@ class helper_test extends base
 	 */
 	public function test_send_notifications($type, $expected)
 	{
-		$deleted = false;
-		$this->notification_manager->expects(self::once())
+		$deleted_types = array();
+		$this->notification_manager->expects(self::exactly(2))
 			->method('delete_notifications')
-			->with(array(
-				'phpbb.autogroups.notification.type.group_added',
-				'phpbb.autogroups.notification.type.group_removed',
-			), $expected['group_id'], false, $expected['user_ids'])
-			->willReturnCallback(function () use (&$deleted) {
-				$deleted = true;
+			->with(self::isType('string'), $expected['group_id'], false, $expected['user_ids'])
+			->willReturnCallback(function ($notification_type) use (&$deleted_types) {
+				$deleted_types[] = $notification_type;
 			});
 
 		$this->notification_manager->expects(self::once())
 			->method('add_notifications')
 			->with("phpbb.autogroups.notification.type.$type", $expected)
-			->willReturnCallback(function () use (&$deleted) {
-				self::assertTrue($deleted);
+			->willReturnCallback(function () use (&$deleted_types) {
+				self::assertSame(array(
+					'phpbb.autogroups.notification.type.group_added',
+					'phpbb.autogroups.notification.type.group_removed',
+				), $deleted_types);
 			});
 
 		$this->helper->send_notifications($type, $expected['user_ids'], $expected['group_id']);

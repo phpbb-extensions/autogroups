@@ -146,10 +146,8 @@ class helper
 
 		$notification_type_prefix = 'phpbb.autogroups.notification.type.';
 		// Replace both previous membership notices for these recipients and this group.
-		$this->notification_manager->delete_notifications(array(
-			$notification_type_prefix . 'group_added',
-			$notification_type_prefix . 'group_removed',
-		), $group_id, false, $user_id_ary);
+		$this->notification_manager->delete_notifications($notification_type_prefix . 'group_added', $group_id, false, $user_id_ary);
+		$this->notification_manager->delete_notifications($notification_type_prefix . 'group_removed', $group_id, false, $user_id_ary);
 
 		$this->notification_manager->add_notifications($notification_type_prefix . $type, array(
 			'user_ids'		=> $user_id_ary,
