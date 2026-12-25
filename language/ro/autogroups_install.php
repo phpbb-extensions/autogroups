@@ -39,5 +39,5 @@ if (empty($lang) || !is_array($lang))
 //
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Grupurile automate nu au putut fi activate. Cerințele minime ale phpBB 3.2.0 și/sau PHP 5.5.0 nu au fost îndeplinite.',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'Grupurile automate nu au putut fi activate. Cerințele minime ale phpBB 3.2.8 și/sau PHP 5.5.0 nu au fost îndeplinite.',
 ));

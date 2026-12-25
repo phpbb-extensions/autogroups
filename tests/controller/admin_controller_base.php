@@ -25,6 +25,9 @@ class admin_controller_base extends \phpbb_database_test_case
 	/** @var \phpbb\autogroups\controller\admin_controller */
 	protected $admin_controller;
 
+	/** @var \PHPUnit\Framework\MockObject\MockObject|\phpbb_mock_cache */
+	protected $cache;
+
 	/** @var \phpbb\db\driver\driver_interface */
 	protected $db;
 
@@ -54,7 +57,7 @@ class admin_controller_base extends \phpbb_database_test_case
 
 		global $user, $phpbb_root_path, $phpEx;
 
-		$cache = new \phpbb_mock_cache();
+		$this->cache = $this->createPartialMock(\phpbb_mock_cache::class, ['destroy']);
 		$this->db = $this->new_dbal();
 		$this->log = $this->getMockBuilder('\phpbb\log\log')
 			->disableOriginalConstructor()
@@ -71,6 +74,7 @@ class admin_controller_base extends \phpbb_database_test_case
 		$lang = new \phpbb\language\language($lang_loader);
 		$user = new \phpbb\user($lang, '\phpbb\datetime');
 		$user->data['user_id'] = 2;
+		$user->data['user_type'] = USER_NORMAL;
 		$user->data['user_form_salt'] = '';
 		$this->user = $user;
 		$group_helper = $this->getMockBuilder('\phpbb\group\helper')
@@ -84,7 +88,7 @@ class admin_controller_base extends \phpbb_database_test_case
 			->will(self::returnArgument(2));
 
 		$this->admin_controller = new \phpbb\autogroups\controller\admin_controller(
-			$cache,
+			$this->cache,
 			$this->db,
 			$group_helper,
 			$lang,

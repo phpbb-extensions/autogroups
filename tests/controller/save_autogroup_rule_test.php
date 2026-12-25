@@ -34,6 +34,14 @@ class save_autogroup_rule_test extends admin_controller_base
 	 */
 	public function test_save_autogroup_rule($id, $min, $max, $default, $notify, $group_selected, $cond1_selected, $cond2_selected)
 	{
+		global $phpbb_dispatcher, $template;
+
+		$phpbb_dispatcher = new \phpbb_mock_event_dispatcher();
+		$template = $this->template;
+		$this->template->expects(self::once())
+			->method('assign_var')
+			->with('S_FORM_TOKEN', self::stringContains('name="form_token"'));
+
 		// Assert the admin_controller is instantiated
 		self::assertInstanceOf('\phpbb\autogroups\controller\admin_controller', $this->admin_controller);
 

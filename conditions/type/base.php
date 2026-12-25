@@ -86,8 +86,11 @@ abstract class base implements type_interface
 			'FROM'		=> array(
 				$this->autogroups_rules_table => 'agr',
 				$this->autogroups_types_table => 'agt',
+				GROUPS_TABLE => 'g',
 			),
-			'WHERE'		=> 'agr.autogroups_type_id = agt.autogroups_type_id' .
+			'WHERE'		=> 'agr.autogroups_type_id = agt.autogroups_type_id
+				AND agr.autogroups_group_id = g.group_id
+				AND g.group_type <> ' . GROUP_SPECIAL .
 				($type ? " AND agt.autogroups_type_name = '" . $this->db->sql_escape($type) . "'" : ''),
 		);
 		$sql = $this->db->sql_build_query('SELECT', $sql_array);
@@ -103,6 +106,8 @@ abstract class base implements type_interface
 	 */
 	public function add_users_to_group($user_id_ary, $group_rule_data)
 	{
+		$user_id_ary = $this->helper->prepare_users_for_query($user_id_ary);
+
 		// Set this variable for readability in the code below
 		$group_id = $group_rule_data['autogroups_group_id'];
 
@@ -118,9 +123,6 @@ abstract class base implements type_interface
 		// Set group as default?
 		if ($group_rule_data['autogroups_default'])
 		{
-			// Make sure user_id_ary is an array
-			$user_id_ary = $this->helper->prepare_users_for_query($user_id_ary);
-
 			// Get array of users exempt from default group switching
 			$default_exempt_users = $this->helper->get_default_exempt_users();
 
@@ -140,6 +142,8 @@ abstract class base implements type_interface
 	 */
 	public function remove_users_from_group($user_id_ary, $group_rule_data)
 	{
+		$user_id_ary = $this->helper->prepare_users_for_query($user_id_ary);
+
 		// Return if the user_id_array is empty
 		if (!count($user_id_ary))
 		{
@@ -172,6 +176,11 @@ abstract class base implements type_interface
 
 		foreach ($group_rules as $group_rule)
 		{
+			if (isset($options['rule_id']) && $group_rule['autogroups_id'] != $options['rule_id'])
+			{
+				continue;
+			}
+
 			// Only check group rules set for this condition type
 			if ($group_rule['autogroups_type_name'] === $this->get_condition_type())
 			{

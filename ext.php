@@ -43,13 +43,13 @@ class ext extends \phpbb\extension\base
 	}
 
 	/**
-	 * Require phpBB 3.2.0 due to the revised notifications system and new group helper.
+	 * Require phpBB 3.2.8 for the group helper's get_name_string() method.
 	 *
 	 * @return bool
 	 */
 	protected function check_phpbb_version()
 	{
-		return phpbb_version_compare(PHPBB_VERSION, '3.2.0', '>=');
+		return phpbb_version_compare(PHPBB_VERSION, '3.2.8', '>=');
 	}
 
 	/**

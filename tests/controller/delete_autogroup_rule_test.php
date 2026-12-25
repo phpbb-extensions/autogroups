@@ -45,6 +45,9 @@ class delete_autogroup_rule_test extends admin_controller_base
 		$this->request->expects(self::once())
 			->method('is_ajax')
 			->willReturn(false);
+		$this->cache->expects(self::once())
+			->method('destroy')
+			->with('sql', 'phpbb_autogroups_rules');
 
 		// Call the delete_autogroup_rule() method
 		$this->admin_controller->delete_autogroup_rule($id);

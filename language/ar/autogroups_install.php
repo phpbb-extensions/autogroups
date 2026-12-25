@@ -19,5 +19,5 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, array(
-	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'تعذر تفعيل المجموعات التلقائية. لم يتم استيفاء الحد الأدنى من متطلبات phpBB 3.2.0 و/أو PHP 5.5.0.',
+	'AUTOGROUPS_NOT_ENABLEABLE'	=> 'تعذر تفعيل المجموعات التلقائية. لم يتم استيفاء الحد الأدنى من متطلبات phpBB 3.2.8 و/أو PHP 5.5.0.',
 ));
