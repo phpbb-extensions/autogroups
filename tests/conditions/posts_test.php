@@ -281,7 +281,7 @@ class posts_test extends type_test_case
 		self::assertEquals($expected, $result[$user_id]);
 	}
 
-	public function visibility_change_data()
+	public static function visibility_change_data()
 	{
 		return array(
 			'single soft delete' => array(100, ITEM_DELETED, array(2 => 7), 1),

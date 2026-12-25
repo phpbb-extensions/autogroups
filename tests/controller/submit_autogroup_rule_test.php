@@ -129,7 +129,7 @@ class submit_autogroup_rule_test extends admin_controller_base
 		$this->admin_controller->save_autogroup_rule($id);
 	}
 
-	public function rule_target_data()
+	public static function rule_target_data()
 	{
 		return array(
 			'unknown group' => array(0, 999, USER_NORMAL, E_USER_WARNING, 'ACP_AUTOGROUPS_INVALID_GROUPS'),
@@ -181,7 +181,7 @@ class submit_autogroup_rule_test extends admin_controller_base
 			->willReturnMap($request_map);
 	}
 
-	public function invalid_form_key_data()
+	public static function invalid_form_key_data()
 	{
 		return array(
 			'missing on add' => array(0, ''),

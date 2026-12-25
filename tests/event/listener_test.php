@@ -168,7 +168,7 @@ class listener_test extends \phpbb_test_case
 		$dispatcher->trigger_event('core.set_post_visibility_after', $change);
 	}
 
-	public function approval_completion_events()
+	public static function approval_completion_events()
 	{
 		return array(
 			array('core.approve_posts_after'),

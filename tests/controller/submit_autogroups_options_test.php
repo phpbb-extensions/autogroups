@@ -35,7 +35,7 @@ class submit_autogroups_options_test extends admin_controller_base
 		self::assertSame(array(2), $this->get_exempt_group_ids());
 	}
 
-	public function exemption_data()
+	public static function exemption_data()
 	{
 		return array(
 			'regular groups' => array(USER_NORMAL, array(), array(1), array(1)),
