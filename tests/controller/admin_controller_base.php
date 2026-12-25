@@ -58,7 +58,7 @@ class admin_controller_base extends \phpbb_database_test_case
 	{
 		parent::setUp();
 
-		global $language, $user, $phpbb_root_path, $phpEx, $phpbb_dispatcher;
+		global $config, $language, $request, $user, $phpbb_root_path, $phpEx, $phpbb_container, $phpbb_dispatcher;
 
 		$phpbb_dispatcher = new \phpbb_mock_event_dispatcher();
 
@@ -82,6 +82,14 @@ class admin_controller_base extends \phpbb_database_test_case
 		$user->data['user_type'] = USER_NORMAL;
 		$user->data['user_form_salt'] = '';
 		$this->user = $user;
+		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
+		$request = $this->request;
+		$phpbb_container = new \phpbb_mock_container_builder();
+		if (class_exists(\phpbb\form\form_helper::class))
+		{
+			$phpbb_container->set('form_helper', new \phpbb\form\form_helper($config, $request, $user));
+		}
+
 		$group_helper = $this->getMockBuilder('\phpbb\group\helper')
 			->disableOriginalConstructor()
 			->getMock();

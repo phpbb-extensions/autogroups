@@ -137,8 +137,10 @@ class helper_test extends base
 		$deleted_types = array();
 		$this->notification_manager->expects(self::exactly(2))
 			->method('delete_notifications')
-			->with(self::isType('string'), $expected['group_id'], false, $expected['user_ids'])
-			->willReturnCallback(function ($notification_type) use (&$deleted_types) {
+			->willReturnCallback(function ($notification_type, $group_id, $parent_id, $user_ids) use (&$deleted_types, $expected) {
+				self::assertSame($expected['group_id'], $group_id);
+				self::assertFalse($parent_id);
+				self::assertSame($expected['user_ids'], $user_ids);
 				$deleted_types[] = $notification_type;
 			});
 

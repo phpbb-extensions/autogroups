@@ -44,15 +44,20 @@ class purge_autogroups_type_test extends base_manager
 		self::assertGreaterThan(0, $this->count_types($type_name));
 		self::assertGreaterThan(0, $this->count_rules($type_id));
 
+		$cache_invalidations = array();
 		$this->cache->expects(self::exactly(2))
 			->method('destroy')
-			->withConsecutive(
-				array('sql', 'phpbb_autogroups_rules'),
-				array('_autogroups_type_ids')
-			);
+			->willReturnCallback(function ($key, $table = '') use (&$cache_invalidations) {
+				$cache_invalidations[] = array($key, $table);
+			});
 
 		// Purge auto group data
 		$this->manager->purge_autogroups_type($type_name);
+
+		self::assertSame(array(
+			array('sql', 'phpbb_autogroups_rules'),
+			array('_autogroups_type_ids', ''),
+		), $cache_invalidations);
 
 		// Check that there are no more types or rules
 		self::assertEquals(0, $this->count_types($type_name));

@@ -166,10 +166,6 @@ class submit_autogroup_rule_test extends admin_controller_base
 
 	private function mock_rule_submission(array $request_map)
 	{
-		global $config, $request;
-
-		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
-		$request = $this->request;
 		$creation_time = time() - 1;
 		$request_map[] = array('creation_time', 0, false, \phpbb\request\request_interface::REQUEST, $creation_time);
 		$request_map[] = array('form_token', '', false, \phpbb\request\request_interface::REQUEST, hash_hmac('sha256', $creation_time . '|phpbb_autogroups_rule|', $this->user->data['user_form_salt']));
@@ -194,16 +190,12 @@ class submit_autogroup_rule_test extends admin_controller_base
 	 */
 	public function test_rejects_invalid_form_key($id, $token)
 	{
-		global $config, $request;
-
-		$config = new \phpbb\config\config(array('form_token_lifetime' => 3600));
-		$request = $this->request;
-		$request->method('is_set_post')->willReturnMap(array(
+		$this->request->method('is_set_post')->willReturnMap(array(
 			array('submit', true),
 			array('creation_time', $token !== ''),
 			array('form_token', $token !== ''),
 		));
-		$request->method('variable')->willReturnMap(array(
+		$this->request->method('variable')->willReturnMap(array(
 			array('creation_time', 0, false, \phpbb\request\request_interface::REQUEST, time() - 1),
 			array('form_token', '', false, \phpbb\request\request_interface::REQUEST, $token),
 		));
