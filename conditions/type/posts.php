@@ -140,40 +140,4 @@ class posts extends \phpbb\autogroups\conditions\type\base
 
 		return $sql;
 	}
-
-	/**
-	 * Check condition
-	 *
-	 * @param array $user_row Array of user data to perform checks on
-	 * @param array $options  Array of optional data
-	 * @return void
-	 * @access public
-	 */
-	public function check($user_row, $options = array())
-	{
-		if (!$user_row)
-		{
-			return;
-		}
-
-		// Merge default options
-		$options = array_merge(array(
-			'action'	=> '',
-		), $options);
-
-		// We need to decrease the user's post count during post deletion
-		// because the database does not yet have updated post counts.
-		if ($options['action'] === 'delete')
-		{
-			foreach ($user_row as &$user_data)
-			{
-				$user_data['user_posts']--;
-			}
-
-			// Always unset a variable passed by reference in a foreach loop
-			unset($user_data);
-		}
-
-		parent::check($user_row, $options);
-	}
 }

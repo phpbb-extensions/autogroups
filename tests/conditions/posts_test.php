@@ -334,46 +334,64 @@ class posts_test extends type_test_case
 		$this->db->sql_query($sql);
 	}
 
-	public function test_check_adjusts_post_count_during_deletion()
+	public function post_deletion_cases()
 	{
-		$helper = $this->createMock(\phpbb\autogroups\conditions\type\helper::class);
-		$helper->expects(self::once())
-			->method('get_users_groups')
-			->with(array(1))
-			->willReturn(array(1 => array()));
-
-		$condition = new posts_deletion_test_condition($helper);
-		$condition->check(array(
-			1 => array('user_posts' => 11),
-		), array('action' => 'delete'));
-
-		self::assertSame(array(1), $condition->added_users);
-	}
-}
-
-class posts_deletion_test_condition extends \phpbb\autogroups\conditions\type\posts
-{
-	public $added_users = array();
-
-	public function __construct(\phpbb\autogroups\conditions\type\helper $helper)
-	{
-		$this->helper = $helper;
+		return array(
+			'disapproved post at minimum' => array(ITEM_UNAPPROVED, false, 3, 0, 3, 3, true),
+			'permanent deletion of soft-deleted post' => array(ITEM_DELETED, false, 3, 0, 3, 3, true),
+			'first post disapproved' => array(ITEM_UNAPPROVED, false, 0, 10, 0, 0, true),
+			'MCP hard delete lands at minimum' => array(ITEM_APPROVED, false, 3, 0, 4, 3, true),
+			'posting page hard delete lands below minimum' => array(ITEM_APPROVED, true, 3, 0, 3, 2, false),
+			'posting page hard delete lands at minimum' => array(ITEM_APPROVED, true, 3, 0, 4, 3, true),
+		);
 	}
 
-	public function get_group_rules($type = '')
+	/** @dataProvider post_deletion_cases */
+	public function test_post_deletion_uses_final_count($visibility, $posting_page, $min, $max, $initial_count, $final_count, $remains_in_group)
 	{
-		return array(array(
-			'autogroups_type_id' => 1,
-			'autogroups_type_name' => $this->get_condition_type(),
-			'autogroups_min_value' => 10,
-			'autogroups_max_value' => 10,
-			'autogroups_group_id' => 2,
-			'autogroups_excluded_groups' => '',
-		));
-	}
+		global $auth, $config, $phpbb_dispatcher, $user;
 
-	public function add_users_to_group($user_id_ary, $group_rule_data)
-	{
-		$this->added_users = $user_id_ary;
+		require_once $this->root_path . 'includes/functions_admin.' . $this->php_ext;
+		require_once $this->root_path . 'includes/functions_posting.' . $this->php_ext;
+
+		$config['search_type'] = 'phpbb_mock_search';
+		$config['load_db_track'] = false;
+		$phpbb_dispatcher = new \phpbb\event\dispatcher();
+		$phpbb_dispatcher->addSubscriber(new \phpbb\autogroups\event\listener($this->get_manager(), $this->user));
+		$this->phpbb_container->set('attachment.manager', $this->createMock(\phpbb\attachment\manager::class));
+
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET autogroups_min_value = ' . (int) $min . ', autogroups_max_value = ' . (int) $max . '
+			WHERE autogroups_id = 1');
+		$this->db->sql_query('UPDATE ' . POSTS_TABLE . ' SET post_visibility = ' . (int) $visibility . ' WHERE post_id = 100');
+		$this->helper_update_user_data(2, $initial_count);
+
+		if ($posting_page)
+		{
+			$this->phpbb_container->set('content.visibility', new \phpbb\content_visibility(
+				$auth, $config, $phpbb_dispatcher, $this->db, $user, $this->root_path, $this->php_ext,
+				FORUMS_TABLE, POSTS_TABLE, TOPICS_TABLE, USERS_TABLE
+			));
+			$data = array(
+				'topic_first_post_id' => 99,
+				'topic_last_post_id' => 108,
+				'post_visibility' => $visibility,
+				'post_postcount' => 1,
+				'poster_id' => 2,
+				'post_reported' => 0,
+				'post_time' => 0,
+			);
+			delete_post(0, 50, 100, $data);
+		}
+		else
+		{
+			self::assertSame(1, delete_posts('post_id', array(100), false, false));
+		}
+
+		$phpbb_dispatcher->dispatch('core.garbage_collection');
+		$users = $this->get_condition()->get_users_for_condition(array('users' => 2));
+		self::assertSame($final_count, (int) $users[2]['user_posts']);
+		$groups = $this->helper->get_users_groups(array(2));
+		self::assertSame($remains_in_group, in_array(2, array_map('intval', $groups[2]), true));
 	}
 }

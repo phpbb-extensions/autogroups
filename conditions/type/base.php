@@ -168,6 +168,11 @@ abstract class base implements type_interface
 	 */
 	public function check($user_row, $options = array())
 	{
+		if (!$user_row)
+		{
+			return;
+		}
+
 		// Get all auto group rule data sets
 		$group_rules = $this->get_group_rules();
 

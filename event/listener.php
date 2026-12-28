@@ -23,6 +23,9 @@ class listener implements EventSubscriberInterface
 	/** @var \phpbb\user */
 	protected $user;
 
+	/** @var array Authors whose post counts need checking after hard deletion */
+	protected $deleted_post_authors = array();
+
 	/** @var array Post visibility changes pending approval checks */
 	protected $approved_post_changes = array();
 
@@ -54,11 +57,11 @@ class listener implements EventSubscriberInterface
 
 			// Auto Groups "Posts" listeners
 			'core.submit_post_end'		=> 'submit_post_check',
-			'core.delete_posts_after'	=> 'delete_post_check',
+			'core.delete_posts_after'	=> 'queue_deleted_post_authors',
 			'core.set_post_visibility_after' => 'post_visibility_check',
 			'core.approve_posts_after'		=> 'check_approved_posts',
 			'core.approve_topics_after'		=> 'check_approved_posts',
-			'core.garbage_collection'		=> 'check_approved_posts',
+			'core.garbage_collection'		=> array(array('check_approved_posts'), array('check_deleted_post_authors')),
 
 			// Auto Groups "Warnings" listeners
 			'core.mcp_warn_post_after'	=> 'add_warning_check',
@@ -122,18 +125,32 @@ class listener implements EventSubscriberInterface
 	}
 
 	/**
-	 * Check user's post count after deleting a post for auto groups
+	 * Queue authors for a check after phpBB finishes hard deletion.
 	 *
 	 * @param \phpbb\event\data $event The event object
-	 * @return void
-	 * @access public
 	 */
-	public function delete_post_check($event)
+	public function queue_deleted_post_authors($event)
 	{
-		$this->manager->check_condition('phpbb.autogroups.type.posts', array(
-			'action'	=> 'delete',
-			'users'		=> $event['poster_ids'],
-		));
+		// The posting page updates user_posts after core.delete_posts_after.
+		foreach ($event['poster_ids'] as $poster_id)
+		{
+			$this->deleted_post_authors[$poster_id] = $poster_id;
+		}
+	}
+
+	/**
+	 * Check final post counts before phpBB closes the database.
+	 */
+	public function check_deleted_post_authors()
+	{
+		if (!$this->deleted_post_authors)
+		{
+			return;
+		}
+
+		$authors = array_values($this->deleted_post_authors);
+		$this->deleted_post_authors = array();
+		$this->manager->check_condition('phpbb.autogroups.type.posts', array('users' => $authors));
 	}
 
 	/**
