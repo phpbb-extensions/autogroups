@@ -106,6 +106,21 @@ class helper
 	}
 
 	/**
+	 * Get the IDs of groups that are exempt from default switching.
+	 *
+	 * @return array Exempt group IDs, including groups that are not currently anyone's default
+	 */
+	public function get_default_exempt_groups()
+	{
+		$sql = 'SELECT group_id FROM ' . GROUPS_TABLE . ' WHERE autogroup_default_exempt = 1';
+		$result = $this->db->sql_query($sql);
+		$groups = array_column($this->db->sql_fetchrowset($result), 'group_id');
+		$this->db->sql_freeresult($result);
+
+		return $groups;
+	}
+
+	/**
 	 * Prepare user ids for querying
 	 *
 	 * @param mixed $user_ids User id(s) expected as int or array

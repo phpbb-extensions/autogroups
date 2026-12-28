@@ -57,6 +57,11 @@ class posts_test extends type_test_case
 		self::assertNotContains(3, array_map('intval', $groups[3]));
 	}
 
+	/**
+	 * Cover users with and without eligible membership-days data.
+	 *
+	 * @return array User types and whether the membership-days rule protects the user
+	 */
 	public function overlapping_membership_rule_cases()
 	{
 		return array(
@@ -65,7 +70,14 @@ class posts_test extends type_test_case
 		);
 	}
 
-	/** @dataProvider overlapping_membership_rule_cases */
+	/**
+	 * An eligible membership-days rule can preserve membership during a post-count resync.
+	 *
+	 * @dataProvider overlapping_membership_rule_cases
+	 * @param int $user_type phpBB user type
+	 * @param bool $remains_in_group Whether the user should retain group membership
+	 * @return void
+	 */
 	public function test_resync_posts_with_overlapping_membership_rule($user_type, $remains_in_group)
 	{
 		$membership = new \phpbb\autogroups\conditions\type\membership(
@@ -90,6 +102,11 @@ class posts_test extends type_test_case
 		self::assertSame($remains_in_group, in_array(2, array_map('intval', $groups[2]), true));
 	}
 
+	/**
+	 * Cover qualification, failure, and exclusion under a sibling post-count rule.
+	 *
+	 * @return array Post counts, sibling rule exclusions, and expected membership
+	 */
 	public function same_type_rule_resync_cases()
 	{
 		return array(
@@ -99,7 +116,15 @@ class posts_test extends type_test_case
 		);
 	}
 
-	/** @dataProvider same_type_rule_resync_cases */
+	/**
+	 * A sibling post-count rule protects a member only if the user qualifies and is eligible.
+	 *
+	 * @dataProvider same_type_rule_resync_cases
+	 * @param int $count The user’s post count
+	 * @param string $excluded_groups JSON-encoded group IDs excluded by the sibling rule, or an empty string
+	 * @param bool $remains_in_group Whether the user should retain group membership
+	 * @return void
+	 */
 	public function test_resync_posts_with_second_posts_rule($count, $excluded_groups, $remains_in_group)
 	{
 		$this->set_up_two_posts_rules($excluded_groups);
@@ -111,6 +136,11 @@ class posts_test extends type_test_case
 		self::assertSame($remains_in_group, in_array(2, array_map('intval', $groups[2]), true));
 	}
 
+	/**
+	 * Repeated submissions preserve membership under the sibling rule without sending notifications.
+	 *
+	 * @return void
+	 */
 	public function test_post_submissions_keep_member_qualifying_under_second_posts_rule()
 	{
 		$this->set_up_two_posts_rules();
@@ -128,6 +158,288 @@ class posts_test extends type_test_case
 		}
 	}
 
+	/**
+	 * Cover both rule orders and a newly joined group that exempts the user from removal.
+	 *
+	 * @return array Rule orders, removal-rule exclusions, and expected membership
+	 */
+	public function overlapping_rule_orders()
+	{
+		return array(
+			'excluded group added first' => array(array(3, 1, 2), '', false),
+			'excluded group added last' => array(array(1, 2, 3), '', false),
+			'new group excludes the removal rule' => array(array(1, 2, 3), '[4]', true),
+		);
+	}
+
+	/**
+	 * Removals account for memberships added during the same check regardless of rule order.
+	 *
+	 * @dataProvider overlapping_rule_orders
+	 * @param array $rule_order Rule IDs in evaluation order
+	 * @param string $removal_rule_exclusions JSON-encoded group IDs excluded by the removal rule, or an empty string
+	 * @param bool $remains_in_group Whether the user should retain the original group membership
+	 * @return void
+	 */
+	public function test_overlapping_rules_use_new_group_membership_for_removals($rule_order, $removal_rule_exclusions, $remains_in_group)
+	{
+		$this->set_up_two_posts_rules('[4]');
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET ' . $this->db->sql_build_array('UPDATE', array('autogroups_excluded_groups' => $removal_rule_exclusions)) . '
+			WHERE autogroups_id = 1');
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules SET autogroups_min_value = 100 WHERE autogroups_id = 3');
+		$this->helper_update_user_data(2, 150);
+
+		$condition = $this->get_condition_with_rule_order($rule_order);
+		$condition->check($condition->get_users_for_condition(array('users' => 2)));
+
+		$groups = array_map('intval', $this->helper->get_users_groups(array(2))[2]);
+		self::assertSame($remains_in_group, in_array(2, $groups, true));
+		self::assertContains(4, $groups);
+	}
+
+	/**
+	 * Cover one-way exclusions, chained exclusions, and cycles in different rule orders.
+	 *
+	 * @return array Rule orders, exclusions for groups 2 and 4, and expected additions
+	 */
+	public function competing_addition_cases()
+	{
+		return array(
+			'excluding rule first' => array(array(2, 3), '', '', array(4)),
+			'excluding rule last' => array(array(3, 2), '', '', array(4)),
+			'excluded addition blocked by another rule' => array(array(2, 3, 1), '', '[2]', array(2, 3)),
+			'mutually exclusive additions' => array(array(2, 3), '', '[3]', array()),
+			'group depending on a cycle evaluated first' => array(array(1, 2, 3), '[3]', '[3]', array(2)),
+			'group depending on a cycle evaluated last' => array(array(3, 2, 1), '[3]', '[3]', array(2)),
+		);
+	}
+
+	/**
+	 * Resolve competing additions in one check and make no changes on the next check.
+	 *
+	 * @dataProvider competing_addition_cases
+	 * @param array $rule_order Rule IDs in evaluation order
+	 * @param string $group_two_exclusions JSON-encoded group IDs excluded by the rule for group 2, or an empty string
+	 * @param string $group_four_exclusions JSON-encoded group IDs excluded by the rule for group 4, or an empty string
+	 * @param array $expected_groups IDs of the groups the user should join
+	 * @return void
+	 */
+	public function test_competing_additions_respect_group_exclusions($rule_order, $group_two_exclusions, $group_four_exclusions, $expected_groups)
+	{
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET ' . $this->db->sql_build_array('UPDATE', array(
+				'autogroups_max_value' => 0,
+				'autogroups_excluded_groups' => $group_two_exclusions,
+			)) . '
+			WHERE autogroups_id = 1');
+		$this->db->sql_query("UPDATE phpbb_autogroups_rules SET autogroups_excluded_groups = '[4]' WHERE autogroups_id = 2");
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET ' . $this->db->sql_build_array('UPDATE', array(
+				'autogroups_min_value' => 100,
+				'autogroups_excluded_groups' => $group_four_exclusions,
+			)) . '
+			WHERE autogroups_id = 3');
+		$this->helper_update_user_data(3, 150);
+
+		$condition = $this->get_condition_with_rule_order($rule_order, array('add_users_to_group', 'remove_users_from_group'));
+		$condition->expects(self::exactly(count($expected_groups)))->method('add_users_to_group')
+			->willReturnCallback(array($this->get_condition(), 'add_users_to_group'));
+		$condition->expects(self::never())->method('remove_users_from_group');
+		$users = $condition->get_users_for_condition(array('users' => 3));
+		$condition->check($users);
+
+		$groups = array_map('intval', $this->helper->get_users_groups(array(3))[3]);
+		self::assertEqualsCanonicalizing($expected_groups, array_values(array_intersect($groups, array(2, 3, 4))));
+
+		$condition->check($users);
+		self::assertEqualsCanonicalizing($groups, array_map('intval', $this->helper->get_users_groups(array(3))[3]));
+	}
+
+	/**
+	 * Cover the addition rule running before or after the removal rule.
+	 *
+	 * @return array Rule ID orders for the same membership transition
+	 */
+	public function removal_unlocks_addition_orders()
+	{
+		return array(
+			'addition rule first' => array(array(2, 1)),
+			'removal rule first' => array(array(1, 2)),
+		);
+	}
+
+	/**
+	 * Leaving one group unlocks the new default group in the same check without a second write.
+	 *
+	 * @dataProvider removal_unlocks_addition_orders
+	 * @param array $rule_order Rule IDs in evaluation order
+	 * @return void
+	 */
+	public function test_removal_unlocks_addition_in_one_check($rule_order)
+	{
+		$this->db->sql_query("UPDATE phpbb_autogroups_rules SET autogroups_excluded_groups = '[2]' WHERE autogroups_id = 2");
+		$this->db->sql_query('UPDATE ' . GROUPS_TABLE . ' SET autogroup_default_exempt = 1 WHERE group_id = 2');
+		$this->helper_update_user_data(2, 150);
+
+		$condition = $this->get_condition_with_rule_order($rule_order, array('add_users_to_group', 'remove_users_from_group'));
+		$real_condition = $this->get_condition();
+		$condition->expects(self::once())->method('add_users_to_group')->willReturnCallback(array($real_condition, 'add_users_to_group'));
+		$condition->expects(self::once())->method('remove_users_from_group')->willReturnCallback(array($real_condition, 'remove_users_from_group'));
+
+		$users = $condition->get_users_for_condition(array('users' => 2));
+		$condition->check($users);
+		self::assertEqualsCanonicalizing(array(1, 3), array_map('intval', $this->helper->get_users_groups(array(2))[2]));
+		self::assertSame(3, (int) $this->helper_default_groups(array(2))[2]);
+
+		$condition->check($users);
+		self::assertEqualsCanonicalizing(array(1, 3), array_map('intval', $this->helper->get_users_groups(array(2))[2]));
+		self::assertSame(3, (int) $this->helper_default_groups(array(2))[2]);
+	}
+
+	/**
+	 * Cover a disabled sibling condition for a qualifying and an ineligible member.
+	 *
+	 * @return array Post counts and expected groups when the sibling condition is unavailable
+	 */
+	public function disabled_condition_cases()
+	{
+		return array(
+			'qualifying member stays' => array(15, array(1, 2)),
+			'ineligible member leaves' => array(5, array(1)),
+		);
+	}
+
+	/**
+	 * A disabled condition does not prevent the active rule from deciding membership.
+	 *
+	 * @dataProvider disabled_condition_cases
+	 * @param int $post_count The user’s post count
+	 * @param array $expected_groups IDs of the user’s groups after the check
+	 * @return void
+	 */
+	public function test_disabled_sibling_condition_does_not_block_check($post_count, $expected_groups)
+	{
+		$this->db->sql_query("UPDATE phpbb_autogroups_types SET autogroups_type_name = 'phpbb.autogroups.type.disabled' WHERE autogroups_type_id = 2");
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules SET autogroups_type_id = 2, autogroups_group_id = 2 WHERE autogroups_id = 2');
+		$this->helper_update_user_data(2, $post_count);
+
+		$this->get_manager()->check_condition($this->condition_type, array('users' => 2));
+
+		self::assertEqualsCanonicalizing($expected_groups, array_map('intval', $this->helper->get_users_groups(array(2))[2]));
+	}
+
+	/**
+	 * Skip sibling condition data when the active rule already keeps the user in the group.
+	 *
+	 * @return void
+	 */
+	public function test_qualifying_member_does_not_need_sibling_condition_data()
+	{
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules SET autogroups_type_id = 2, autogroups_group_id = 2 WHERE autogroups_id = 2');
+		$this->helper_update_user_data(2, 15);
+		$membership = $this->createMock(\phpbb\autogroups\conditions\type\membership::class);
+		$membership->expects(self::never())->method('get_users_for_condition');
+		$this->phpbb_container->set('phpbb.autogroups.type.membership', $membership);
+
+		$this->get_manager()->check_condition($this->condition_type, array('users' => 2));
+		self::assertContains(2, array_map('intval', $this->helper->get_users_groups(array(2))[2]));
+	}
+
+	/**
+	 * ACP Resync stays scoped to the selected rule even when a removal unlocks a sibling rule.
+	 *
+	 * @return void
+	 */
+	public function test_resync_does_not_apply_another_rule_unblocked_by_removal()
+	{
+		$this->db->sql_query("UPDATE phpbb_autogroups_rules SET autogroups_excluded_groups = '[2]' WHERE autogroups_id = 2");
+		$this->helper_update_user_data(2, 150);
+
+		$this->get_manager()->sync_autogroups(1);
+
+		self::assertSame(array(1), array_map('intval', $this->helper->get_users_groups(array(2))[2]));
+	}
+
+	/**
+	 * Cover which exempt destination is set first when multiple rules request a default group.
+	 *
+	 * @return array Rule ID orders and expected default group IDs
+	 */
+	public function exempt_default_rule_orders()
+	{
+		return array(
+			'overlapping group first' => array(array(1, 2, 3), 2),
+			'other group first' => array(array(2, 1, 3), 3),
+		);
+	}
+
+	/**
+	 * Combining membership writes preserves the first exempt default selected by rule order.
+	 *
+	 * @dataProvider exempt_default_rule_orders
+	 * @param array $rule_order Rule IDs in evaluation order
+	 * @param int $expected_default ID of the expected default group
+	 * @return void
+	 */
+	public function test_overlapping_rules_preserve_first_exempt_default($rule_order, $expected_default)
+	{
+		$this->db->sql_query('UPDATE ' . GROUPS_TABLE . ' SET autogroup_default_exempt = 1 WHERE group_id IN (2, 3)');
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules SET autogroups_max_value = 0 WHERE autogroups_id = 1');
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET autogroups_group_id = 2, autogroups_min_value = 100, autogroups_default = 1
+			WHERE autogroups_id = 3');
+		$this->helper_update_user_data(1, 150);
+
+		$condition = $this->get_condition_with_rule_order($rule_order, array('add_users_to_group', 'remove_users_from_group'));
+		$condition->expects(self::exactly(2))->method('add_users_to_group')
+			->willReturnCallback(array($this->get_condition(), 'add_users_to_group'));
+		$condition->expects(self::never())->method('remove_users_from_group');
+		$users = $condition->get_users_for_condition(array('users' => 1));
+		$condition->check($users);
+
+		self::assertEqualsCanonicalizing(array(1, 2, 3, 5), array_map('intval', $this->helper->get_users_groups(array(1))[1]));
+		self::assertSame($expected_default, (int) $this->helper_default_groups(array(1))[1]);
+
+		$condition->check($users);
+		self::assertSame($expected_default, (int) $this->helper_default_groups(array(1))[1]);
+	}
+
+	/**
+	 * Build a database-backed post-count condition with a fixed rule order.
+	 *
+	 * @param array $rule_order Rule IDs to load in the given order
+	 * @param array $mocked_methods Additional method names to mock
+	 * @return \phpbb\autogroups\conditions\type\posts&\PHPUnit\Framework\MockObject\MockObject The partial mock
+	 */
+	private function get_condition_with_rule_order($rule_order, $mocked_methods = array())
+	{
+		$rules = array_column($this->get_condition()->get_group_rules(), null, 'autogroups_id');
+		$condition = $this->getMockBuilder(\phpbb\autogroups\conditions\type\posts::class)
+			->setConstructorArgs(array(
+				$this->phpbb_container,
+				$this->db,
+				$this->lang,
+				'phpbb_autogroups_rules',
+				'phpbb_autogroups_types',
+				$this->root_path,
+				$this->php_ext,
+			))
+			->setMethods(array_merge(array('get_group_rules'), $mocked_methods))
+			->getMock();
+		$condition->method('get_group_rules')->willReturn(array_map(function ($rule_id) use ($rules) {
+			return $rules[$rule_id];
+		}, $rule_order));
+
+		return $condition;
+	}
+
+	/**
+	 * Point two post-count rules with different ranges at the same group.
+	 *
+	 * @param string $excluded_groups JSON-encoded group IDs excluded by the second rule, or an empty string
+	 * @return void
+	 */
 	private function set_up_two_posts_rules($excluded_groups = '')
 	{
 		$this->db->sql_query('UPDATE phpbb_autogroups_rules
@@ -419,6 +731,11 @@ class posts_test extends type_test_case
 		$this->db->sql_query($sql);
 	}
 
+	/**
+	 * Cover visibility states and deletion paths where post counts may change at different times.
+	 *
+	 * @return array Deletion paths, rule limits, initial and final counts, and expected memberships
+	 */
 	public function post_deletion_cases()
 	{
 		return array(
@@ -431,7 +748,19 @@ class posts_test extends type_test_case
 		);
 	}
 
-	/** @dataProvider post_deletion_cases */
+	/**
+	 * Evaluate post-count membership after phpBB finishes hard deletion.
+	 *
+	 * @dataProvider post_deletion_cases
+	 * @param int $visibility The post’s visibility before deletion
+	 * @param bool $posting_page Whether to use the posting page deletion path
+	 * @param int $min Minimum post count required by the rule
+	 * @param int $max Maximum post count, or zero for no upper limit
+	 * @param int $initial_count The author’s post count before deletion
+	 * @param int $final_count The expected post count after deletion
+	 * @param bool $remains_in_group Whether the author should retain group membership
+	 * @return void
+	 */
 	public function test_post_deletion_uses_final_count($visibility, $posting_page, $min, $max, $initial_count, $final_count, $remains_in_group)
 	{
 		global $auth, $config, $phpbb_dispatcher, $user;

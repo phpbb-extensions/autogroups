@@ -173,72 +173,307 @@ abstract class base implements type_interface
 			return;
 		}
 
-		// Get all auto group rule data sets
 		$group_rules = $this->get_group_rules();
-
-		// Get an array of users and the groups they belong to
-		$user_groups = $this->helper->get_users_groups(array_keys($user_row));
-
-		foreach ($group_rules as $group_rule)
+		$active_rules = array_filter($group_rules, function ($rule) use ($options) {
+			return $rule['autogroups_type_name'] === $this->get_condition_type() &&
+				(!isset($options['rule_id']) || $rule['autogroups_id'] == $options['rule_id']);
+		});
+		if (!$active_rules)
 		{
-			if (isset($options['rule_id']) && $group_rule['autogroups_id'] != $options['rule_id'])
+			return;
+		}
+
+		$user_groups = array_map(function ($groups) {
+			return array_fill_keys($groups, true);
+		}, $this->helper->get_users_groups(array_keys($user_row)));
+		$candidates = $this->prepare_candidates($group_rules, $active_rules, $user_row, $user_groups);
+		$operations = array();
+		$exempt_groups = null;
+
+		foreach ($candidates as $user_id => $pending)
+		{
+			$memberships = isset($user_groups[$user_id]) ? $user_groups[$user_id] : array();
+			foreach ($this->resolve_memberships($memberships, $pending) as list($add, $rule_indexes))
 			{
-				continue;
+				$default_rules = array();
+				$notify = false;
+				foreach ($rule_indexes as $rule_index)
+				{
+					$notify = $notify || !empty($group_rules[$rule_index]['autogroups_notify']);
+					if ($add && !empty($group_rules[$rule_index]['autogroups_default']))
+					{
+						$default_rules[] = $rule_index;
+					}
+				}
+				$operation_rule = $default_rules ? end($default_rules) : reset($rule_indexes);
+				if (count($default_rules) > 1)
+				{
+					if ($exempt_groups === null)
+					{
+						$exempt_groups = array_fill_keys($this->helper->get_default_exempt_groups(), true);
+					}
+					// The first switch to an exempt group prevents later default switches.
+					if (isset($exempt_groups[$group_rules[$operation_rule]['autogroups_group_id']]))
+					{
+						$operation_rule = reset($default_rules);
+					}
+				}
+				$operations[$operation_rule][(int) $add][(int) $notify][] = $user_id;
 			}
+		}
 
-			// Only check group rules set for this condition type
-			if ($group_rule['autogroups_type_name'] === $this->get_condition_type())
+		// Remove old default groups before checking whether users are exempt from switching defaults.
+		foreach (array(0, 1) as $add)
+		{
+			foreach ($active_rules as $rule_index => $rule)
 			{
-				// Initialize some arrays
-				$add_users_to_group = $remove_users_from_group = array();
-
-				foreach ($user_row as $user_id => $user_data)
+				if (!isset($operations[$rule_index][$add]))
 				{
-					// Check for no-group users and initialise corresponding data array
-					if (!isset($user_groups[$user_id]))
-					{
-						$user_groups[$user_id] = array();
-					}
-
-					// Skip users of excluded groups
-					if (!empty($group_rule['autogroups_excluded_groups']) && array_intersect(json_decode($group_rule['autogroups_excluded_groups'], true), $user_groups[$user_id]))
-					{
-						continue;
-					}
-
-					// Check if a user's data is within the min/max range
-					if ($this->check_user_data($user_data[$this->get_condition_field()], $group_rule))
-					{
-						// Check if a user is already a member of checked group
-						if (!in_array($group_rule['autogroups_group_id'], $user_groups[$user_id]))
-						{
-							// Add user to group
-							$add_users_to_group[] = $user_id;
-						}
-					}
-					else if (in_array($group_rule['autogroups_group_id'], $user_groups[$user_id]))
-					{
-						// Remove user from the group
-						$remove_users_from_group[] = $user_id;
-					}
+					continue;
 				}
-
-				if (count($add_users_to_group))
+				foreach ($operations[$rule_index][$add] as $notify => $user_ids)
 				{
-					// Add users to groups
-					$this->add_users_to_group($add_users_to_group, $group_rule);
-				}
-
-				if (count($remove_users_from_group))
-				{
-					// Filter users that should not be removed
-					$remove_users_from_group = $this->filter_users($remove_users_from_group, $group_rule, $group_rules);
-
-					// Remove users from groups
-					$this->remove_users_from_group($remove_users_from_group, $group_rule);
+					$rule['autogroups_notify'] = (bool) $notify;
+					if ($add)
+					{
+						$this->add_users_to_group($user_ids, $rule);
+					}
+					else
+					{
+						$this->remove_users_from_group($user_ids, $rule);
+					}
 				}
 			}
 		}
+	}
+
+	/**
+	 * Build membership candidates from the active rules.
+	 *
+	 * An inactive rule for the same group can protect an existing member from removal.
+	 * Only load sibling condition data for users who failed an active rule for their group.
+	 *
+	 * @param array $group_rules All rules keyed by their original indexes
+	 * @param array $active_rules Rules allowed to change membership, with the same indexes
+	 * @param array $user_row Condition data keyed by user ID
+	 * @param array $user_groups Starting membership sets keyed by user ID, then group ID
+	 * @return array Candidates keyed by user ID, then group ID. Each entry contains the matching
+	 *     and failing rules, in that order. Both lists map rule indexes to excluded group ID sets.
+	 */
+	private function prepare_candidates($group_rules, $active_rules, $user_row, $user_groups)
+	{
+		$rules_by_group = array_fill_keys(array_column($active_rules, 'autogroups_group_id'), array());
+		foreach ($group_rules as $rule_index => $rule)
+		{
+			$group_id = $rule['autogroups_group_id'];
+			if (isset($rules_by_group[$group_id]))
+			{
+				$rules_by_group[$group_id][$rule_index] = $rule;
+			}
+		}
+
+		$candidates = array();
+		$field = $this->get_condition_field();
+		$type = $this->get_condition_type();
+		foreach ($rules_by_group as $group_id => $rules)
+		{
+			$active = array_intersect_key($rules, $active_rules);
+			$excluded = array_map(function ($rule) {
+				$groups = empty($rule['autogroups_excluded_groups']) ? array() : json_decode($rule['autogroups_excluded_groups'], true);
+				return array_fill_keys((array) $groups, true);
+			}, $rules);
+
+			$removals = array();
+			foreach ($user_row as $user_id => $row)
+			{
+				$is_member = isset($user_groups[$user_id][$group_id]);
+				$value = isset($row[$field]) ? $row[$field] : null;
+				$matching = $failing = array();
+				foreach ($active as $rule_index => $rule)
+				{
+					if ($this->check_user_data($value, $rule))
+					{
+						$matching[$rule_index] = $excluded[$rule_index];
+					}
+					else if ($is_member)
+					{
+						$failing[$rule_index] = $excluded[$rule_index];
+					}
+				}
+				if ($is_member ? $failing : $matching)
+				{
+					$candidates[$user_id][$group_id] = array($matching, $failing);
+					if ($is_member)
+					{
+						$removals[] = $user_id;
+					}
+				}
+			}
+
+			if (!$removals)
+			{
+				continue;
+			}
+			$rows_by_type = array($type => $user_row);
+			foreach (array_diff_key($rules, $active) as $rule_index => $rule)
+			{
+				$sibling_type = $rule['autogroups_type_name'];
+				if ($sibling_type !== $type && !$this->container->has($sibling_type))
+				{
+					continue;
+				}
+				$condition = $sibling_type === $type ? $this : $this->container->get($sibling_type);
+				if (!isset($rows_by_type[$sibling_type]))
+				{
+					$rows_by_type[$sibling_type] = $condition->get_users_for_condition(array('users' => $removals));
+				}
+				$sibling_field = $condition->get_condition_field();
+				foreach ($removals as $user_id)
+				{
+					if (isset($rows_by_type[$sibling_type][$user_id][$sibling_field]) &&
+						$condition->check_user_data($rows_by_type[$sibling_type][$user_id][$sibling_field], $rule))
+					{
+						$candidates[$user_id][$group_id][0][$rule_index] = $excluded[$rule_index];
+					}
+				}
+			}
+		}
+
+		return $candidates;
+	}
+
+	/**
+	 * Resolve one user's membership changes before any groups are changed in the database.
+	 *
+	 * Keep starting memberships within closed exclusion cycles, then continue evaluating the
+	 * groups that depend on them.
+	 *
+	 * @param array $memberships Starting membership set keyed by group ID
+	 * @param array $pending Candidate rules keyed by group ID, as returned for one user by prepare_candidates()
+	 * @return array Pairs of an addition flag (true for add, false for remove) and applicable rule indexes
+	 */
+	private function resolve_memberships($memberships, $pending)
+	{
+		$changes = array();
+		$settled_memberships = array_diff_key($memberships, $pending);
+		while ($pending)
+		{
+			$pending_count = count($pending);
+			$dependencies = array();
+			foreach ($pending as $group_id => list($matching, $failing))
+			{
+				$matched = $this->applicable_rules($matching, $settled_memberships, $pending);
+				$failed = $this->applicable_rules($failing, $settled_memberships, $pending);
+				$dependencies[$group_id] = $matched['waiting'];
+				if (isset($memberships[$group_id]))
+				{
+					if (!$failed['applicable'])
+					{
+						$dependencies[$group_id] += $failed['waiting'];
+					}
+					if ($matched['applicable'] || (!$failed['applicable'] && !$failed['waiting']))
+					{
+						$settled_memberships[$group_id] = true;
+						unset($pending[$group_id]);
+					}
+					else if (!$matched['waiting'] && $failed['applicable'])
+					{
+						$changes[] = array(false, $failing);
+						unset($pending[$group_id]);
+					}
+				}
+				else if ($matched['applicable'] || !$matched['waiting'])
+				{
+					if ($matched['applicable'])
+					{
+						$changes[] = array(true, $matching);
+						$settled_memberships[$group_id] = true;
+					}
+					unset($pending[$group_id]);
+				}
+			}
+			if (count($pending) === $pending_count)
+			{
+				$cycle_groups = $this->closed_cycles($dependencies);
+				if (!$cycle_groups)
+				{
+					break;
+				}
+				$settled_memberships += array_intersect_key($memberships, $cycle_groups);
+				$pending = array_diff_key($pending, $cycle_groups);
+			}
+		}
+
+		$final_memberships = $settled_memberships + array_intersect_key($memberships, $pending);
+		return array_map(function ($change) use ($final_memberships) {
+			list($add, $rules) = $change;
+			return array($add, $this->applicable_rules($rules, $final_memberships, array())['applicable']);
+		}, $changes);
+	}
+
+	/**
+	 * Find cycles with no external dependencies so their dependent groups can still be evaluated.
+	 *
+	 * @param array $dependencies Unsettled groups keyed by group ID, with each value a set of group IDs the group depends on
+	 * @return array Set of group IDs that can retain their starting membership without waiting on another group
+	 */
+	private function closed_cycles($dependencies)
+	{
+		$reachable = $cycles = array();
+		foreach (array_keys($dependencies) as $group_id)
+		{
+			$reachable[$group_id] = array();
+			$remaining = array($group_id => true);
+			while ($remaining)
+			{
+				$next = key($remaining);
+				unset($remaining[$next]);
+				$reachable[$group_id][$next] = true;
+				$remaining += array_diff_key($dependencies[$next], $reachable[$group_id]);
+			}
+		}
+		foreach ($reachable as $group_id => $groups)
+		{
+			foreach (array_keys($groups) as $other_group)
+			{
+				if (!isset($reachable[$other_group][$group_id]))
+				{
+					continue 2;
+				}
+			}
+			$cycles[$group_id] = true;
+		}
+		return $cycles;
+	}
+
+	/**
+	 * Find applicable rules and whether any still depend on an unsettled group.
+	 *
+	 * @param array $rules Rule indexes mapped to sets of excluded group IDs
+	 * @param array $memberships Settled memberships keyed by group ID
+	 * @param array $pending Unsettled groups keyed by group ID
+	 * @return array The applicable rule indexes in 'applicable' and the unsettled group IDs as a set in 'waiting'
+	 */
+	private function applicable_rules($rules, $memberships, $pending)
+	{
+		$result = array('applicable' => array(), 'waiting' => array());
+		foreach ($rules as $rule_index => $excluded)
+		{
+			if (array_intersect_key($excluded, $memberships))
+			{
+				continue;
+			}
+			$waiting = array_intersect_key($excluded, $pending);
+			if ($waiting)
+			{
+				$result['waiting'] += $waiting;
+			}
+			else
+			{
+				$result['applicable'][] = $rule_index;
+			}
+		}
+		return $result;
 	}
 
 	/**
@@ -255,53 +490,6 @@ abstract class base implements type_interface
 		return (null !== $value && $value >= $group_rule['autogroups_min_value']) &&
 			(empty($group_rule['autogroups_max_value']) || ($value <= $group_rule['autogroups_max_value'])
 		);
-	}
-
-	/**
-	 * Helper function prevents un-wanted removal of users from
-	 * the current group in cases where users do not satisfy the
-	 * conditions of the current rule, but may satisfy conditions
-	 * for another rule that applies to the current group.
-	 *
-	 * @param array $user_id_ary  Array of users marked for removal
-	 * @param array $current_rule Data array for an auto group rule
-	 * @param array $group_rules  Data array for all auto group rules
-	 * @return array Array of users to be removed
-	 * @access protected
-	 */
-	protected function filter_users($user_id_ary, $current_rule, $group_rules)
-	{
-		// Iterate through every auto group rule
-		foreach ($group_rules as $group_rule)
-		{
-			// Only look at other auto group rules that apply to this group
-			if ($group_rule['autogroups_group_id'] == $current_rule['autogroups_group_id'] &&
-				$group_rule['autogroups_id'] != $current_rule['autogroups_id'] &&
-				count($user_id_ary)
-			)
-			{
-				$condition = $group_rule['autogroups_type_id'] == $current_rule['autogroups_type_id']
-					? $this
-					: $this->container->get($group_rule['autogroups_type_name']);
-				$condition_user_data = $condition->get_users_for_condition(array(
-					'users' => $user_id_ary,
-				));
-				$excluded_groups = !empty($group_rule['autogroups_excluded_groups'])
-					? json_decode($group_rule['autogroups_excluded_groups'], true)
-					: array();
-				$user_groups = $excluded_groups ? $this->helper->get_users_groups($user_id_ary) : array();
-
-				// Keep users marked for removal unless they qualify under the other rule.
-				$field = $condition->get_condition_field();
-				$user_id_ary = array_filter($user_id_ary, function ($user_id) use ($condition, $condition_user_data, $field, $group_rule, $excluded_groups, $user_groups) {
-					return !isset($condition_user_data[$user_id][$field]) ||
-						(!empty($user_groups[$user_id]) && array_intersect($excluded_groups, $user_groups[$user_id])) ||
-						!$condition->check_user_data($condition_user_data[$user_id][$field], $group_rule);
-				});
-			}
-		}
-
-		return $user_id_ary;
 	}
 
 	/**

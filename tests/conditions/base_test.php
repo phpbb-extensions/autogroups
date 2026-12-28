@@ -275,30 +275,6 @@ class base_test extends base
 		self::assertSame(array(), $this->helper->get_users_groups(array(999)));
 	}
 
-	public function test_filter_users_keeps_only_users_failing_other_rule()
-	{
-		$other_condition = new filter_condition();
-		$this->phpbb_container->set('phpbb.autogroups.type.other', $other_condition);
-
-		$method = new \ReflectionMethod($this->get_condition(), 'filter_users');
-		$method->setAccessible(true);
-		$actual = $method->invoke(
-			$this->get_condition(),
-			array(2, 3),
-			array('autogroups_id' => 1, 'autogroups_group_id' => 4, 'autogroups_type_id' => 1),
-			array(array(
-				'autogroups_id' => 2,
-				'autogroups_group_id' => 4,
-				'autogroups_type_id' => 2,
-				'autogroups_type_name' => 'phpbb.autogroups.type.other',
-				'autogroups_min_value' => 10,
-				'autogroups_max_value' => 20,
-			))
-		);
-
-		self::assertSame(array(1 => 3), $actual);
-	}
-
 	public function timestamp_data()
 	{
 		return array(
@@ -324,25 +300,5 @@ class base_test extends base
 		$method->setAccessible(true);
 
 		self::assertEqualsWithDelta(strtotime('3 days ago'), $method->invoke($this->get_condition(), 3), 1);
-	}
-}
-
-class filter_condition extends \phpbb\autogroups\conditions\type\posts
-{
-	public function __construct()
-	{
-	}
-
-	public function get_users_for_condition($options = array())
-	{
-		return array(
-			2 => array('user_posts' => 15),
-			3 => array('user_posts' => 5),
-		);
-	}
-
-	public function check_user_data($value, $group_rule)
-	{
-		return parent::check_user_data($value, $group_rule);
 	}
 }

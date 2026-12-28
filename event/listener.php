@@ -126,8 +126,10 @@ class listener implements EventSubscriberInterface
 
 	/**
 	 * Queue authors for a check after phpBB finishes hard deletion.
+	 * Repeated deletions of posts by the same author require only one check.
 	 *
-	 * @param \phpbb\event\data $event The event object
+	 * @param \phpbb\event\data $event Deletion event containing the affected poster IDs
+	 * @return void
 	 */
 	public function queue_deleted_post_authors($event)
 	{
@@ -140,6 +142,8 @@ class listener implements EventSubscriberInterface
 
 	/**
 	 * Check final post counts before phpBB closes the database.
+	 *
+	 * @return void
 	 */
 	public function check_deleted_post_authors()
 	{
