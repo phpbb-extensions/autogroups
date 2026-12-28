@@ -6,7 +6,7 @@
 * @copyright (c) 2014 phpBB Limited <https://www.phpbb.com>
 * @license GNU General Public License, version 2 (GPL-2.0)
 *
-* @Polska wersja językowa Auto Groups 2.0.0 - 04.08.2018, Mateusz Dutko (vader) www.rnavspotters.pl
+* @Polska wersja językowa Auto Groups 2.0.7 - 11.10.2026, Mateusz Dutko (vader) www.rnavspotters.pl
 */
 
 /**
@@ -40,6 +40,6 @@ if (empty($lang) || !is_array($lang))
 
 $lang = array_merge($lang, array(
 	// Notifications
-	'AUTOGROUPS_NOTIFICATION_GROUP_ADDED'	=> '<strong>Powiadomienie</strong>: Dodano cie do grupy %1$s',
-	'AUTOGROUPS_NOTIFICATION_GROUP_REMOVED'	=> '<strong>Powiadomienie</strong>: Usunięto cie z grupy %1$s',
+	'AUTOGROUPS_NOTIFICATION_GROUP_ADDED'	=> '<strong>Powiadomienie</strong>: Dodano Cię do grupy %1$s',
+	'AUTOGROUPS_NOTIFICATION_GROUP_REMOVED'	=> '<strong>Powiadomienie</strong>: Usunięto Cię z grupy %1$s',
 ));
