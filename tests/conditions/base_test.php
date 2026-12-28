@@ -285,8 +285,9 @@ class base_test extends base
 		$actual = $method->invoke(
 			$this->get_condition(),
 			array(2, 3),
-			array('autogroups_group_id' => 4, 'autogroups_type_id' => 1),
+			array('autogroups_id' => 1, 'autogroups_group_id' => 4, 'autogroups_type_id' => 1),
 			array(array(
+				'autogroups_id' => 2,
 				'autogroups_group_id' => 4,
 				'autogroups_type_id' => 2,
 				'autogroups_type_name' => 'phpbb.autogroups.type.other',

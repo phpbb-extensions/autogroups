@@ -276,18 +276,27 @@ abstract class base implements type_interface
 		{
 			// Only look at other auto group rules that apply to this group
 			if ($group_rule['autogroups_group_id'] == $current_rule['autogroups_group_id'] &&
-				$group_rule['autogroups_type_id'] != $current_rule['autogroups_type_id'] &&
+				$group_rule['autogroups_id'] != $current_rule['autogroups_id'] &&
 				count($user_id_ary)
 			)
 			{
-				// Load other auto group rule's condition type and get new data for our user(s)
-				$condition = $this->container->get($group_rule['autogroups_type_name']);
+				$condition = $group_rule['autogroups_type_id'] == $current_rule['autogroups_type_id']
+					? $this
+					: $this->container->get($group_rule['autogroups_type_name']);
 				$condition_user_data = $condition->get_users_for_condition(array(
 					'users' => $user_id_ary,
 				));
-				// Filter users out users that satisfy other conditions for this group
-				$user_id_ary = array_filter($user_id_ary, function ($user_id) use ($condition, $condition_user_data, $group_rule) {
-					return !$condition->check_user_data($condition_user_data[$user_id][$condition->get_condition_field()], $group_rule);
+				$excluded_groups = !empty($group_rule['autogroups_excluded_groups'])
+					? json_decode($group_rule['autogroups_excluded_groups'], true)
+					: array();
+				$user_groups = $excluded_groups ? $this->helper->get_users_groups($user_id_ary) : array();
+
+				// Keep users marked for removal unless they qualify under the other rule.
+				$field = $condition->get_condition_field();
+				$user_id_ary = array_filter($user_id_ary, function ($user_id) use ($condition, $condition_user_data, $field, $group_rule, $excluded_groups, $user_groups) {
+					return !isset($condition_user_data[$user_id][$field]) ||
+						(!empty($user_groups[$user_id]) && array_intersect($excluded_groups, $user_groups[$user_id])) ||
+						!$condition->check_user_data($condition_user_data[$user_id][$field], $group_rule);
 				});
 			}
 		}

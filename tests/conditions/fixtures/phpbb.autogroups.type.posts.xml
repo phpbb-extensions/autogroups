@@ -157,5 +157,9 @@
 			<value>1</value>
 			<value>phpbb.autogroups.type.posts</value>
 		</row>
+		<row>
+			<value>2</value>
+			<value>phpbb.autogroups.type.membership</value>
+		</row>
 	</table>
 </dataset>

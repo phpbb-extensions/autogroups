@@ -57,6 +57,91 @@ class posts_test extends type_test_case
 		self::assertNotContains(3, array_map('intval', $groups[3]));
 	}
 
+	public function overlapping_membership_rule_cases()
+	{
+		return array(
+			'active member qualifies by membership days' => array(USER_NORMAL, true),
+			'inactive member is excluded by membership rule' => array(USER_INACTIVE, false),
+		);
+	}
+
+	/** @dataProvider overlapping_membership_rule_cases */
+	public function test_resync_posts_with_overlapping_membership_rule($user_type, $remains_in_group)
+	{
+		$membership = new \phpbb\autogroups\conditions\type\membership(
+			$this->phpbb_container,
+			$this->db,
+			$this->lang,
+			'phpbb_autogroups_rules',
+			'phpbb_autogroups_types',
+			$this->root_path,
+			$this->php_ext
+		);
+		$this->phpbb_container->set($membership->get_condition_type(), $membership);
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET autogroups_type_id = 2, autogroups_group_id = 2, autogroups_min_value = 1, autogroups_max_value = 0
+			WHERE autogroups_id = 2');
+		$this->db->sql_query('UPDATE ' . USERS_TABLE . ' SET user_type = ' . (int) $user_type . ' WHERE user_id = 2');
+		$this->helper_update_user_data(2, 3);
+
+		$this->get_manager()->sync_autogroups(1);
+
+		$groups = $this->helper->get_users_groups(array(2));
+		self::assertSame($remains_in_group, in_array(2, array_map('intval', $groups[2]), true));
+	}
+
+	public function same_type_rule_resync_cases()
+	{
+		return array(
+			'second rule qualifies' => array(150, '', true),
+			'neither rule qualifies' => array(50, '', false),
+			'second rule excludes the member' => array(150, '[1]', false),
+		);
+	}
+
+	/** @dataProvider same_type_rule_resync_cases */
+	public function test_resync_posts_with_second_posts_rule($count, $excluded_groups, $remains_in_group)
+	{
+		$this->set_up_two_posts_rules($excluded_groups);
+		$this->helper_update_user_data(2, $count);
+
+		$this->get_manager()->sync_autogroups(1);
+
+		$groups = $this->helper->get_users_groups(array(2));
+		self::assertSame($remains_in_group, in_array(2, array_map('intval', $groups[2]), true));
+	}
+
+	public function test_post_submissions_keep_member_qualifying_under_second_posts_rule()
+	{
+		$this->set_up_two_posts_rules();
+		$dispatcher = new \phpbb\event\dispatcher();
+		$dispatcher->addSubscriber(new \phpbb\autogroups\event\listener($this->get_manager(), $this->user));
+		$this->notification_manager->expects(self::never())->method('add_notifications');
+
+		foreach (range(150, 153) as $count)
+		{
+			$this->helper_update_user_data(2, $count);
+			$dispatcher->trigger_event('core.submit_post_end', array('data' => array('poster_id' => 2)));
+
+			$groups = $this->helper->get_users_groups(array(2));
+			self::assertContains(2, array_map('intval', $groups[2]));
+		}
+	}
+
+	private function set_up_two_posts_rules($excluded_groups = '')
+	{
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET autogroups_min_value = 1, autogroups_max_value = 10
+			WHERE autogroups_id = 1');
+		$this->db->sql_query('UPDATE phpbb_autogroups_rules
+			SET ' . $this->db->sql_build_array('UPDATE', array(
+				'autogroups_group_id' => 2,
+				'autogroups_max_value' => 0,
+				'autogroups_excluded_groups' => $excluded_groups,
+			)) . '
+			WHERE autogroups_id = 2');
+	}
+
 	public function test_bulk_approval_skips_intermediate_membership_changes()
 	{
 		$this->db->sql_query('UPDATE ' . POSTS_TABLE . ' SET poster_id = 1 WHERE post_id = 106');
