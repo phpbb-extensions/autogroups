@@ -186,11 +186,10 @@ abstract class base implements type_interface
 		$user_groups = array_map(function ($groups) {
 			return array_fill_keys($groups, true);
 		}, $this->helper->get_users_groups(array_keys($user_row)));
-		$candidates = $this->prepare_candidates($group_rules, $active_rules, $user_row, $user_groups);
 		$operations = array();
 		$exempt_groups = null;
 
-		foreach ($candidates as $user_id => $pending)
+		foreach ($this->prepare_candidates($group_rules, $active_rules, $user_row, $user_groups) as $user_id => $pending)
 		{
 			$memberships = isset($user_groups[$user_id]) ? $user_groups[$user_id] : array();
 			foreach ($this->resolve_memberships($memberships, $pending) as list($add, $rule_indexes))
@@ -252,23 +251,29 @@ abstract class base implements type_interface
 	 *
 	 * An inactive rule for the same group can protect an existing member from removal.
 	 * Only load sibling condition data for users who failed an active rule for their group.
+	 * Yield candidates one group at a time when exclusions cannot depend on a membership change.
 	 *
 	 * @param array $group_rules All rules keyed by their original indexes
 	 * @param array $active_rules Rules allowed to change membership, with the same indexes
 	 * @param array $user_row Condition data keyed by user ID
 	 * @param array $user_groups Starting membership sets keyed by user ID, then group ID
-	 * @return array Candidates keyed by user ID, then group ID. Each entry contains the matching
+	 * @return \Generator Candidates keyed by user ID, then group ID. Each entry contains the matching
 	 *     and failing rules, in that order. Both lists map rule indexes to excluded group ID sets.
 	 */
 	private function prepare_candidates($group_rules, $active_rules, $user_row, $user_groups)
 	{
 		$rules_by_group = array_fill_keys(array_column($active_rules, 'autogroups_group_id'), array());
+		$excluded = array();
+		$has_dependencies = false;
 		foreach ($group_rules as $rule_index => $rule)
 		{
 			$group_id = $rule['autogroups_group_id'];
 			if (isset($rules_by_group[$group_id]))
 			{
 				$rules_by_group[$group_id][$rule_index] = $rule;
+				$groups = empty($rule['autogroups_excluded_groups']) ? array() : json_decode($rule['autogroups_excluded_groups'], true);
+				$excluded[$rule_index] = array_fill_keys((array) $groups, true);
+				$has_dependencies = $has_dependencies || (bool) array_intersect_key($excluded[$rule_index], $rules_by_group);
 			}
 		}
 
@@ -278,10 +283,6 @@ abstract class base implements type_interface
 		foreach ($rules_by_group as $group_id => $rules)
 		{
 			$active = array_intersect_key($rules, $active_rules);
-			$excluded = array_map(function ($rule) {
-				$groups = empty($rule['autogroups_excluded_groups']) ? array() : json_decode($rule['autogroups_excluded_groups'], true);
-				return array_fill_keys((array) $groups, true);
-			}, $rules);
 
 			$removals = array();
 			foreach ($user_row as $user_id => $row)
@@ -310,12 +311,9 @@ abstract class base implements type_interface
 				}
 			}
 
-			if (!$removals)
-			{
-				continue;
-			}
 			$rows_by_type = array($type => $user_row);
-			foreach (array_diff_key($rules, $active) as $rule_index => $rule)
+			$siblings = $removals ? array_diff_key($rules, $active) : array();
+			foreach ($siblings as $rule_index => $rule)
 			{
 				$sibling_type = $rule['autogroups_type_name'];
 				if ($sibling_type !== $type && !$this->container->has($sibling_type))
@@ -337,9 +335,20 @@ abstract class base implements type_interface
 					}
 				}
 			}
+			if (!$has_dependencies)
+			{
+				foreach ($candidates as $user_id => $pending)
+				{
+					yield $user_id => $pending;
+				}
+				$candidates = array();
+			}
 		}
 
-		return $candidates;
+		foreach ($candidates as $user_id => $pending)
+		{
+			yield $user_id => $pending;
+		}
 	}
 
 	/**
@@ -354,7 +363,7 @@ abstract class base implements type_interface
 	 */
 	private function resolve_memberships($memberships, $pending)
 	{
-		$changes = array();
+		$changes = $deferred_changes = array();
 		$settled_memberships = array_diff_key($memberships, $pending);
 		while ($pending)
 		{
@@ -363,10 +372,10 @@ abstract class base implements type_interface
 			foreach ($pending as $group_id => list($matching, $failing))
 			{
 				$matched = $this->applicable_rules($matching, $settled_memberships, $pending);
-				$failed = $this->applicable_rules($failing, $settled_memberships, $pending);
 				$dependencies[$group_id] = $matched['waiting'];
 				if (isset($memberships[$group_id]))
 				{
+					$failed = $this->applicable_rules($failing, $settled_memberships, $pending);
 					if (!$failed['applicable'])
 					{
 						$dependencies[$group_id] += $failed['waiting'];
@@ -378,7 +387,14 @@ abstract class base implements type_interface
 					}
 					else if (!$matched['waiting'] && $failed['applicable'])
 					{
-						$changes[] = array(false, $failing);
+						if ($failed['waiting'])
+						{
+							$deferred_changes[] = array(false, $failing);
+						}
+						else
+						{
+							$changes[] = array(false, $failed['applicable']);
+						}
 						unset($pending[$group_id]);
 					}
 				}
@@ -386,7 +402,14 @@ abstract class base implements type_interface
 				{
 					if ($matched['applicable'])
 					{
-						$changes[] = array(true, $matching);
+						if ($matched['waiting'])
+						{
+							$deferred_changes[] = array(true, $matching);
+						}
+						else
+						{
+							$changes[] = array(true, $matched['applicable']);
+						}
 						$settled_memberships[$group_id] = true;
 					}
 					unset($pending[$group_id]);
@@ -404,11 +427,15 @@ abstract class base implements type_interface
 			}
 		}
 
-		$final_memberships = $settled_memberships + array_intersect_key($memberships, $pending);
-		return array_map(function ($change) use ($final_memberships) {
-			list($add, $rules) = $change;
-			return array($add, $this->applicable_rules($rules, $final_memberships, array())['applicable']);
-		}, $changes);
+		if ($deferred_changes)
+		{
+			$final_memberships = $settled_memberships + array_intersect_key($memberships, $pending);
+			foreach ($deferred_changes as list($add, $rules))
+			{
+				$changes[] = array($add, $this->applicable_rules($rules, $final_memberships, array())['applicable']);
+			}
+		}
+		return $changes;
 	}
 
 	/**
@@ -459,11 +486,11 @@ abstract class base implements type_interface
 		$result = array('applicable' => array(), 'waiting' => array());
 		foreach ($rules as $rule_index => $excluded)
 		{
-			if (array_intersect_key($excluded, $memberships))
+			if ($excluded && array_intersect_key($excluded, $memberships))
 			{
 				continue;
 			}
-			$waiting = array_intersect_key($excluded, $pending);
+			$waiting = $excluded ? array_intersect_key($excluded, $pending) : array();
 			if ($waiting)
 			{
 				$result['waiting'] += $waiting;
