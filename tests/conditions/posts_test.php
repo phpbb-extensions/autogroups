@@ -62,7 +62,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array User types and whether the membership-days rule protects the user
 	 */
-	public function overlapping_membership_rule_cases()
+	public static function overlapping_membership_rule_cases()
 	{
 		return array(
 			'active member qualifies by membership days' => array(USER_NORMAL, true),
@@ -107,7 +107,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Post counts, sibling rule exclusions, and expected membership
 	 */
-	public function same_type_rule_resync_cases()
+	public static function same_type_rule_resync_cases()
 	{
 		return array(
 			'second rule qualifies' => array(150, '', true),
@@ -163,7 +163,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Rule orders, removal-rule exclusions, and expected membership
 	 */
-	public function overlapping_rule_orders()
+	public static function overlapping_rule_orders()
 	{
 		return array(
 			'excluded group added first' => array(array(3, 1, 2), '', false),
@@ -203,7 +203,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Rule orders, exclusions for groups 2 and 4, and expected additions
 	 */
-	public function competing_addition_cases()
+	public static function competing_addition_cases()
 	{
 		return array(
 			'excluding rule first' => array(array(2, 3), '', '', array(4)),
@@ -261,7 +261,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Rule ID orders for the same membership transition
 	 */
-	public function removal_unlocks_addition_orders()
+	public static function removal_unlocks_addition_orders()
 	{
 		return array(
 			'addition rule first' => array(array(2, 1)),
@@ -302,7 +302,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Post counts and expected groups when the sibling condition is unavailable
 	 */
-	public function disabled_condition_cases()
+	public static function disabled_condition_cases()
 	{
 		return array(
 			'qualifying member stays' => array(15, array(1, 2)),
@@ -366,7 +366,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Rule ID orders and expected default group IDs
 	 */
-	public function exempt_default_rule_orders()
+	public static function exempt_default_rule_orders()
 	{
 		return array(
 			'overlapping group first' => array(array(1, 2, 3), 2),
@@ -425,7 +425,7 @@ class posts_test extends type_test_case
 				$this->root_path,
 				$this->php_ext,
 			))
-			->setMethods(array_merge(array('get_group_rules'), $mocked_methods))
+			->onlyMethods(array_merge(array('get_group_rules'), $mocked_methods))
 			->getMock();
 		$condition->method('get_group_rules')->willReturn(array_map(function ($rule_id) use ($rules) {
 			return $rules[$rule_id];
@@ -736,7 +736,7 @@ class posts_test extends type_test_case
 	 *
 	 * @return array Deletion paths, rule limits, initial and final counts, and expected memberships
 	 */
-	public function post_deletion_cases()
+	public static function post_deletion_cases()
 	{
 		return array(
 			'disapproved post at minimum' => array(ITEM_UNAPPROVED, false, 3, 0, 3, 3, true),
@@ -768,7 +768,17 @@ class posts_test extends type_test_case
 		require_once $this->root_path . 'includes/functions_admin.' . $this->php_ext;
 		require_once $this->root_path . 'includes/functions_posting.' . $this->php_ext;
 
-		$config['search_type'] = 'phpbb_mock_search';
+		if (class_exists(\phpbb\search\search_backend_factory::class))
+		{
+			$search_backend = $this->createMock(\phpbb\search\backend\search_backend_interface::class);
+			$search_backend_factory = $this->createMock(\phpbb\search\search_backend_factory::class);
+			$search_backend_factory->method('get_active')->willReturn($search_backend);
+			$this->phpbb_container->set('search.backend_factory', $search_backend_factory);
+		}
+		else
+		{
+			$config['search_type'] = 'phpbb_mock_search';
+		}
 		$config['load_db_track'] = false;
 		$phpbb_dispatcher = new \phpbb\event\dispatcher();
 		$phpbb_dispatcher->addSubscriber(new \phpbb\autogroups\event\listener($this->get_manager(), $this->user));
@@ -802,7 +812,7 @@ class posts_test extends type_test_case
 			self::assertSame(1, delete_posts('post_id', array(100), false, false));
 		}
 
-		$phpbb_dispatcher->dispatch('core.garbage_collection');
+		$phpbb_dispatcher->trigger_event('core.garbage_collection');
 		$users = $this->get_condition()->get_users_for_condition(array('users' => 2));
 		self::assertSame($final_count, (int) $users[2]['user_posts']);
 		$groups = $this->helper->get_users_groups(array(2));

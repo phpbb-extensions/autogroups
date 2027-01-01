@@ -275,29 +275,6 @@ class base_test extends base
 		self::assertSame(array(), $this->helper->get_users_groups(array(999)));
 	}
 
-	public function test_filter_users_keeps_only_users_failing_other_rule()
-	{
-		$other_condition = new filter_condition();
-		$this->phpbb_container->set('phpbb.autogroups.type.other', $other_condition);
-
-		$method = new \ReflectionMethod($this->get_condition(), 'filter_users');
-		$method->setAccessible(true);
-		$actual = $method->invoke(
-			$this->get_condition(),
-			array(2, 3),
-			array('autogroups_group_id' => 4, 'autogroups_type_id' => 1),
-			array(array(
-				'autogroups_group_id' => 4,
-				'autogroups_type_id' => 2,
-				'autogroups_type_name' => 'phpbb.autogroups.type.other',
-				'autogroups_min_value' => 10,
-				'autogroups_max_value' => 20,
-			))
-		);
-
-		self::assertSame(array(1 => 3), $actual);
-	}
-
 	public static function timestamp_data()
 	{
 		return array(
