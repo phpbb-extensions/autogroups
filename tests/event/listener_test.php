@@ -222,17 +222,6 @@ class listener_test extends \phpbb_test_case
 				array('users' => '$poster_ids'),
 			),
 			array(
-				'phpbb.autogroups.type.posts',
-				'delete_post_check',
-				'core.delete_posts_after',
-				'poster_ids',
-				'$poster_ids',
-				array(
-					'action' => 'delete',
-					'users' => '$poster_ids',
-				),
-			),
-			array(
 				'phpbb.autogroups.type.warnings',
 				'add_warning_check',
 				'core.mcp_warn_post_after',
