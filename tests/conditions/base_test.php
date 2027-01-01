@@ -325,23 +325,3 @@ class base_test extends base
 		self::assertEqualsWithDelta(strtotime('3 days ago'), $method->invoke($this->get_condition(), 3), 1);
 	}
 }
-
-class filter_condition extends \phpbb\autogroups\conditions\type\posts
-{
-	public function __construct()
-	{
-	}
-
-	public function get_users_for_condition($options = array())
-	{
-		return array(
-			2 => array('user_posts' => 15),
-			3 => array('user_posts' => 5),
-		);
-	}
-
-	public function check_user_data($value, $group_rule)
-	{
-		return parent::check_user_data($value, $group_rule);
-	}
-}
